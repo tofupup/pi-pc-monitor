@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,14 +35,18 @@ func repo(t *testing.T) string {
 	return dir
 }
 
-func run(t *testing.T, dir, list string) (bool, string, error) {
+func run(t *testing.T, dir string, lists ...string) (bool, string, error) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "mutations")
-	if err := os.WriteFile(path, []byte(list), 0o644); err != nil {
-		t.Fatal(err)
+	var paths []string
+	for i, list := range lists {
+		path := filepath.Join(t.TempDir(), fmt.Sprint("mutations", i))
+		if err := os.WriteFile(path, []byte(list), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, path)
 	}
 	var out strings.Builder
-	ok, err := mutate(dir, path, &out)
+	ok, err := mutate(dir, paths, &out)
 	return ok, out.String(), err
 }
 
@@ -51,15 +56,21 @@ func TestEachMutationGetsItsOwnResult(t *testing.T) {
 		ok               bool
 	}{
 		{"killed", "=== a/a.go: m\na + b\n---\na * b\n", "a/a.go: m: KILLED by TestAdd\n1 of 1 killed\n", true},
-		{"survived", "=== a/a.go: m\na - b\n---\na * b\n", "a/a.go: m: SURVIVED\n0 of 1 killed\n", false},
-		{"not a Go file", "=== a/web/page.js: m\none\n---\ntwo\n", "a/web/page.js: m: SURVIVED\n0 of 1 killed\n", false},
-		{"absent", "=== a/a.go: m\na / b\n---\na * b\n", "a/a.go: m: NOT APPLIED: the old text appears 0 times\n0 of 1 killed\n", false},
-		{"ambiguous", "=== a/a.go: m\nreturn a\n---\nreturn b\n", "a/a.go: m: NOT APPLIED: the old text appears 2 times\n0 of 1 killed\n", false},
+		{"survived", "=== a/a.go: m\na - b\n---\na * b\n", "a/a.go: m: SURVIVED\n0 of 1 killed, 1 survived\n", false},
+		{"not a Go file", "=== a/web/page.js: m\none\n---\ntwo\n", "a/web/page.js: m: SURVIVED\n0 of 1 killed, 1 survived\n", false},
+		{"absent", "=== a/a.go: m\na / b\n---\na * b\n", "a/a.go: m: NOT APPLIED: the old text appears 0 times\n0 of 1 killed, 1 not applied\n", false},
+		{"ambiguous", "=== a/a.go: m\nreturn a\n---\nreturn b\n", "a/a.go: m: NOT APPLIED: the old text appears 2 times\n0 of 1 killed, 1 not applied\n", false},
 		{"does not build", "=== a/a.go: m\na + b\n---\nnonsense\n", "a/a.go: m: BUILD FAILURE:", false},
 		{"empty new text", "=== a/a.go: m\n + b\n---\n\n", "a/a.go: m: KILLED by TestAdd\n1 of 1 killed\n", true},
-		{"no new text, then another", "=== a/a.go: m\n + b\n---\n=== a/a.go: n\na - b\n---\na * b\n", "a/a.go: m: KILLED by TestAdd\na/a.go: n: SURVIVED\n1 of 2 killed\n", false},
+		{"no new text, then another", "=== a/a.go: m\n + b\n---\n=== a/a.go: n\na - b\n---\na * b\n", "a/a.go: m: KILLED by TestAdd\na/a.go: n: SURVIVED\n1 of 2 killed, 1 survived\n", false},
 		{"no new text at the end", "=== a/a.go: m\n + b\n---", "a/a.go: m: KILLED by TestAdd\n1 of 1 killed\n", true},
-		{"one after another", "=== a/a.go: m\na + b\n---\na * b\n\n=== a/a.go: n\na - b\n---\na * b\n", "a/a.go: m: KILLED by TestAdd\na/a.go: n: SURVIVED\n1 of 2 killed\n", false},
+		{"by the test it names", "=== a/a.go: m [TestAdd]\na + b\n---\na * b\n", "a/a.go: m: KILLED by TestAdd\n1 of 1 killed\n", true},
+		{"only by another test", "=== a/a.go: m [TestOther]\na + b\n---\na * b\n", "a/a.go: m: KILLED ELSEWHERE, not by TestOther: by TestAdd\n0 of 1 killed, 1 killed elsewhere\n", false},
+		{"by one test whose name starts another's", "=== a/a.go: m [TestAd]\na + b\n---\na * b\n", "a/a.go: m: KILLED ELSEWHERE", false},
+		{"brackets that name no test", "=== a/a.go: m [x]\na + b\n---\na * b\n", "a/a.go: m [x]: KILLED by TestAdd\n1 of 1 killed\n", true},
+		{"blank lines after both texts", "=== a/a.go: m\nfunc Add(a, b int) int { return a + b }\n\n\n---\nfunc Add(a, b int) int { return a * b }\n\n\n", "a/a.go: m: KILLED by TestAdd\n1 of 1 killed\n", true},
+		{"blank lines after the old text only", "=== a/a.go: m\nfunc Add(a, b int) int { return a + b }\n\n\n---\nfunc Add(a, b int) int { return a * b }\n", "a/a.go: m: KILLED by TestAdd\n1 of 1 killed\n", true},
+		{"one after another", "=== a/a.go: m\na + b\n---\na * b\n\n=== a/a.go: n\na - b\n---\na * b\n", "a/a.go: m: KILLED by TestAdd\na/a.go: n: SURVIVED\n1 of 2 killed, 1 survived\n", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := repo(t)
@@ -71,6 +82,20 @@ func TestEachMutationGetsItsOwnResult(t *testing.T) {
 				t.Errorf("the working tree was changed: %s", b)
 			}
 		})
+	}
+}
+
+func TestSeveralListsShareOneTally(t *testing.T) {
+	killed := "=== a/a.go: k\na + b\n---\na * b\n"
+	survived := "=== a/a.go: s\na - b\n---\na * b\n"
+	broken := "=== a/a.go: b\na + b\n---\nnonsense\n"
+	absent := "=== a/a.go: n\na / b\n---\na * b\n"
+
+	ok, out, err := run(t, repo(t), killed+survived, killed+broken, survived+absent)
+
+	want := "\n2 of 6 killed, 2 survived, 1 not applied, 1 build failure\n"
+	if ok || err != nil || !strings.HasSuffix(out, want) {
+		t.Errorf("got %v, %q, %v; want it to end %q", ok, out, err, want)
 	}
 }
 
