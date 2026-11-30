@@ -11,5 +11,6 @@ The Kiosk draws the Screen with Chromium in `--kiosk` mode under labwc on Raspbe
 ## Consequences
 
 - The page is a dumb renderer: every rule and timer lives in the Go service, which also drives Blank with `wlopm --off/--on`, so Blank still works when Chromium hangs.
+- The page has one timer of its own, as an exception: after 10 s with nothing from the service, it lays a "Kiosk service not responding" banner over whatever it shows. Otherwise a dead service would leave a Dashboard that looks live but isn't. It's a banner, not a replacement page, so a takeover stays visible. The session waits for the service to answer before it starts Chromium, because the banner can't help if the page never loaded.
 - The browser is a separate supervised piece that can freeze without dying. The page sends the service a heartbeat, and after about 30 s of silence while the Screen should be lit, the service restarts the labwc/Chromium session. The page also reloads on a new service version and once a day.
 - Only Blank and boot setup are Pi-specific. Everything else, plus a fake Reporter, runs on a development machine.
