@@ -58,6 +58,7 @@ type Service struct {
 	clock  Clock
 	screen Screen
 	token  string
+	look   look
 	udp    net.PacketConn
 	page   net.Listener
 	server *http.Server
@@ -85,8 +86,11 @@ func Start(o Options) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
+	for _, w := range cfg.warnings {
+		o.Log.Warn("Config warning", "file", o.ConfigPath, "key", w.key, "problem", w.problem, "using", "the default")
+	}
 	// Every address, IPv4 only: this is the one port the LAN can reach.
-	udp, err := net.ListenPacket("udp4", fmt.Sprintf(":%d", cfg.Port))
+	udp, err := net.ListenPacket("udp4", fmt.Sprintf(":%d", cfg.port))
 	if err != nil {
 		return nil, fmt.Errorf("opening the Report port: %w", err)
 	}
@@ -102,7 +106,8 @@ func Start(o Options) (*Service, error) {
 		log:    o.Log,
 		clock:  o.Clock,
 		screen: o.Screen,
-		token:  cfg.Token,
+		token:  cfg.token,
+		look:   cfg.look,
 		udp:    udp,
 		page:   listener,
 		cancel: cancel,
@@ -139,7 +144,7 @@ func Start(o Options) (*Service, error) {
 			s.shutdown(fmt.Errorf("serving the page: %w", err))
 		}
 	}()
-	s.log.Info("Kiosk started", "report_port", cfg.Port, "page", s.URL())
+	s.log.Info("Kiosk started", "report_port", cfg.port, "page", s.URL())
 	return s, nil
 }
 
@@ -223,7 +228,7 @@ func (s *Service) handle(datagram []byte) {
 	s.lastAt = s.clock.Now()
 	s.stopTicks()
 	s.ticks, s.stopTicks = s.clock.Ticker(repeatEvery)
-	s.show(pageState{Screen: screenDashboard, Dashboard: r.Stats.dashboard()})
+	s.show(pageState{Screen: screenDashboard, Dashboard: r.Stats.dashboard(s.look)})
 }
 
 // tick pushes the state again, now that the last Report is older. It goes by the

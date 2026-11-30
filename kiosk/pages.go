@@ -52,12 +52,25 @@ type dashboard struct {
 	CPUDialPct    *int `json:"cpu_dial_pct"`
 	GPUDialPct    *int `json:"gpu_dial_pct"`
 	LiquidDialPct *int `json:"liquid_dial_pct"`
+
+	Cues cues `json:"cues,omitzero"`
+}
+
+// cues are the Colour Cues of the Stats they're named after. A Drive has its own.
+type cues struct {
+	CPUTempC        cue `json:"cpu_temp_c,omitempty"`
+	GPUTempC        cue `json:"gpu_temp_c,omitempty"`
+	GPUHotspotTempC cue `json:"gpu_hotspot_temp_c,omitempty"`
+	LiquidTempC     cue `json:"liquid_temp_c,omitempty"`
+	VRMTempC        cue `json:"vrm_temp_c,omitempty"`
+	RAMTempC        cue `json:"ram_temp_c,omitempty"`
 }
 
 // drive is a Drive as shown.
 type drive struct {
 	Label string `json:"label"`
 	TempC *int   `json:"temp_c"`
+	Cue   cue    `json:"cue,omitempty"`
 }
 
 // pages pushes page state to every open page over Server-Sent Events.

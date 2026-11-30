@@ -77,7 +77,7 @@ func (r report) follows(last *report) bool {
 	return last == nil || r.RunID != last.RunID || r.Seq > last.Seq
 }
 
-func (s stats) dashboard() *dashboard {
+func (s stats) dashboard(l look) *dashboard {
 	d := &dashboard{
 		CPUTempC:         whole(s.CPUTempC),
 		CPULoadPct:       whole(s.CPULoadPct),
@@ -99,32 +99,21 @@ func (s stats) dashboard() *dashboard {
 		Drives:           []drive{},
 	}
 	for _, v := range s.Drives {
-		d.Drives = append(d.Drives, drive{Label: v.Label, TempC: whole(v.TempC)})
+		temp := whole(v.TempC)
+		d.Drives = append(d.Drives, drive{Label: v.Label, TempC: temp, Cue: l.cues.drives.cue(temp)})
 	}
-	d.CPUDialPct = cpuDial.pct(d.CPUTempC)
-	d.GPUDialPct = gpuDial.pct(d.GPUTempC)
-	d.LiquidDialPct = liquidDial.pct(d.LiquidTempC)
+	d.CPUDialPct = l.dials.cpu.pct(d.CPUTempC)
+	d.GPUDialPct = l.dials.gpu.pct(d.GPUTempC)
+	d.LiquidDialPct = l.dials.liquid.pct(d.LiquidTempC)
+	d.Cues = cues{
+		CPUTempC:        l.cues.cpu.cue(d.CPUTempC),
+		GPUTempC:        l.cues.gpu.cue(d.GPUTempC),
+		GPUHotspotTempC: l.cues.gpuHotspot.cue(d.GPUHotspotTempC),
+		LiquidTempC:     l.cues.liquid.cue(d.LiquidTempC),
+		VRMTempC:        l.cues.vrm.cue(d.VRMTempC),
+		RAMTempC:        l.cues.ram.cue(d.RAMTempC),
+	}
 	return d
-}
-
-// dialRange is the temperatures at the two ends of a dial, in °C.
-type dialRange struct{ min, max int }
-
-var (
-	cpuDial    = dialRange{20, 95}
-	gpuDial    = dialRange{20, 90}
-	liquidDial = dialRange{20, 45}
-)
-
-// pct is how much of the arc a shown temperature fills. One outside the range
-// pins it.
-func (r dialRange) pct(shown *int) *int {
-	if shown == nil {
-		return nil
-	}
-	share := float64(*shown-r.min) / float64(r.max-r.min)
-	n := int(math.Round(100 * min(max(share, 0), 1)))
-	return &n
 }
 
 // whole rounds a Stat to the whole number the Screen shows.
