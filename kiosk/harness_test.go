@@ -139,17 +139,53 @@ func (h *harness) openPage() *page {
 // expect checks that the next state pushed to the page is exactly want.
 func (p *page) expect(want string) {
 	p.t.Helper()
+	if got := p.next(); canonical(p.t, got) != canonical(p.t, want) {
+		p.t.Fatalf("page state:\n got %s\nwant %s", got, want)
+	}
+}
+
+// expectDashboard checks that the next state pushed to the page is a Dashboard
+// with at least the fields in want.
+func (p *page) expectDashboard(want string) {
+	p.t.Helper()
+	next := p.next()
+	var got struct {
+		Screen    string                     `json:"screen"`
+		Dashboard map[string]json.RawMessage `json:"dashboard"`
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(next), &got); err != nil {
+		p.t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(want), &fields); err != nil {
+		p.t.Fatal(err)
+	}
+	if got.Screen != "dashboard" {
+		p.t.Fatalf("page state: %s; want a Dashboard", next)
+	}
+	for name, w := range fields {
+		g, ok := got.Dashboard[name]
+		if !ok {
+			p.t.Errorf("the Dashboard has no %s", name)
+		} else if canonical(p.t, string(g)) != canonical(p.t, string(w)) {
+			p.t.Errorf("%s:\n got %s\nwant %s", name, g, w)
+		}
+	}
+}
+
+// next is the next state pushed to the page.
+func (p *page) next() string {
+	p.t.Helper()
 	select {
 	case got, ok := <-p.states:
 		if !ok {
 			p.t.Fatal("the Kiosk closed the event stream")
 		}
-		if canonical(p.t, got) != canonical(p.t, want) {
-			p.t.Fatalf("page state:\n got %s\nwant %s", got, want)
-		}
+		return got
 	case <-time.After(ioTimeout):
-		p.t.Fatalf("no page state arrived; want %s", want)
+		p.t.Fatal("no page state arrived")
 	}
+	return ""
 }
 
 func canonical(t *testing.T, s string) string {

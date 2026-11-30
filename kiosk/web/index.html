@@ -3,13 +3,58 @@
 <head>
 <meta charset="utf-8">
 <title>PC Monitor</title>
+<link rel="preload" href="fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="page.css">
 </head>
 <body>
 <main id="dashboard" hidden>
-  <section><h2>CPU</h2><p><span data-stat="cpu_temp_c"></span> <small>°C</small></p></section>
-  <section><h2>GPU</h2><p><span data-stat="gpu_temp_c"></span> <small>°C</small></p></section>
-  <section><h2>Liquid</h2><p><span data-stat="liquid_temp_c"></span> <small>°C</small></p></section>
+  <div class="dials">
+    <section>
+      <h2>CPU</h2>
+      <svg viewBox="0 0 240 210">
+        <path class="track" d="M 45.75 194.25 A 105 105 0 1 1 194.25 194.25"/>
+        <path class="fill" data-dial="cpu_dial_pct" pathLength="100" d="M 45.75 194.25 A 105 105 0 1 1 194.25 194.25"/>
+        <text class="number" x="120" y="148" data-stat="cpu_temp_c"></text>
+        <text class="unit" x="120" y="192">°C</text>
+      </svg>
+      <p><b data-stat="cpu_load_pct"></b> % · <b data-stat="cpu_power_w"></b> W</p>
+    </section>
+    <section>
+      <h2>GPU</h2>
+      <svg viewBox="0 0 240 210">
+        <path class="track" d="M 45.75 194.25 A 105 105 0 1 1 194.25 194.25"/>
+        <path class="fill" data-dial="gpu_dial_pct" pathLength="100" d="M 45.75 194.25 A 105 105 0 1 1 194.25 194.25"/>
+        <text class="number" x="120" y="148" data-stat="gpu_temp_c"></text>
+        <text class="unit" x="120" y="192">°C</text>
+      </svg>
+      <p><b data-stat="gpu_load_pct"></b> % · <b data-stat="gpu_power_w"></b> W</p>
+    </section>
+    <section>
+      <h2>Liquid</h2>
+      <svg viewBox="0 0 240 210">
+        <path class="track" d="M 45.75 194.25 A 105 105 0 1 1 194.25 194.25"/>
+        <path class="fill" data-dial="liquid_dial_pct" pathLength="100" d="M 45.75 194.25 A 105 105 0 1 1 194.25 194.25"/>
+        <text class="number" x="120" y="148" data-stat="liquid_temp_c"></text>
+        <text class="unit" x="120" y="192">°C</text>
+      </svg>
+      <p>pump <b data-stat="pump_rpm"></b> · rad <b data-stat="radiator_fan_rpm"></b> RPM</p>
+    </section>
+  </div>
+  <footer>
+    <div>
+      <span>RAM <b data-stat="ram_used_gb"></b> GB · <b data-stat="ram_temp_c"></b> °C</span>
+      <span>VRM <b data-stat="vrm_temp_c"></b> °C</span>
+      <span>GPU hot spot <b data-stat="gpu_hotspot_temp_c"></b> °C</span>
+      <span>GPU fan <b data-stat="gpu_fan_rpm"></b> RPM</span>
+    </div>
+    <div>
+      <span>Case fans rear <b data-stat="case_fan_rear_rpm"></b> · top <b data-stat="case_fan_top_rpm"></b> · bottom <b data-stat="case_fan_bottom_rpm"></b> RPM</span>
+    </div>
+    <div>
+      <span>Drives</span>
+      <span id="drives"></span>
+    </div>
+  </footer>
 </main>
 <script src="page.js"></script>
 </body>

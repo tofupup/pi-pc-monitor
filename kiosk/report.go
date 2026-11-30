@@ -13,11 +13,33 @@ const schema = 1
 type report struct {
 	Schema int    `json:"schema"`
 	Token  string `json:"token"`
-	Stats  struct {
-		CPUTempC    *float64 `json:"cpu_temp_c"`
-		GPUTempC    *float64 `json:"gpu_temp_c"`
-		LiquidTempC *float64 `json:"liquid_temp_c"`
-	} `json:"stats"`
+	Stats  stats  `json:"stats"`
+}
+
+// stats are raw numbers. One that is missing or unreadable is nil.
+type stats struct {
+	CPUTempC         *float64 `json:"cpu_temp_c"`
+	CPULoadPct       *float64 `json:"cpu_load_pct"`
+	CPUPowerW        *float64 `json:"cpu_power_w"`
+	GPUTempC         *float64 `json:"gpu_temp_c"`
+	GPUHotspotTempC  *float64 `json:"gpu_hotspot_temp_c"`
+	GPULoadPct       *float64 `json:"gpu_load_pct"`
+	GPUPowerW        *float64 `json:"gpu_power_w"`
+	GPUFanRPM        *float64 `json:"gpu_fan_rpm"`
+	LiquidTempC      *float64 `json:"liquid_temp_c"`
+	PumpRPM          *float64 `json:"pump_rpm"`
+	RadiatorFanRPM   *float64 `json:"radiator_fan_rpm"`
+	CaseFanRearRPM   *float64 `json:"case_fan_rear_rpm"`
+	CaseFanTopRPM    *float64 `json:"case_fan_top_rpm"`
+	CaseFanBottomRPM *float64 `json:"case_fan_bottom_rpm"`
+	RAMUsedGB        *float64 `json:"ram_used_gb"`
+	RAMTempC         *float64 `json:"ram_temp_c"`
+	VRMTempC         *float64 `json:"vrm_temp_c"`
+
+	Drives []struct {
+		Label string   `json:"label"`
+		TempC *float64 `json:"temp_c"`
+	} `json:"drives"`
 }
 
 // parseReport reads a datagram, and says whether it's a valid Report.
@@ -29,12 +51,54 @@ func parseReport(datagram []byte, token string) (report, bool) {
 	return r, r.Token == token && r.Schema == schema
 }
 
-func (r report) dashboard() *dashboard {
-	return &dashboard{
-		CPUTempC:    whole(r.Stats.CPUTempC),
-		GPUTempC:    whole(r.Stats.GPUTempC),
-		LiquidTempC: whole(r.Stats.LiquidTempC),
+func (s stats) dashboard() *dashboard {
+	d := &dashboard{
+		CPUTempC:         whole(s.CPUTempC),
+		CPULoadPct:       whole(s.CPULoadPct),
+		CPUPowerW:        whole(s.CPUPowerW),
+		GPUTempC:         whole(s.GPUTempC),
+		GPUHotspotTempC:  whole(s.GPUHotspotTempC),
+		GPULoadPct:       whole(s.GPULoadPct),
+		GPUPowerW:        whole(s.GPUPowerW),
+		GPUFanRPM:        whole(s.GPUFanRPM),
+		LiquidTempC:      whole(s.LiquidTempC),
+		PumpRPM:          whole(s.PumpRPM),
+		RadiatorFanRPM:   whole(s.RadiatorFanRPM),
+		CaseFanRearRPM:   whole(s.CaseFanRearRPM),
+		CaseFanTopRPM:    whole(s.CaseFanTopRPM),
+		CaseFanBottomRPM: whole(s.CaseFanBottomRPM),
+		RAMUsedGB:        whole(s.RAMUsedGB),
+		RAMTempC:         whole(s.RAMTempC),
+		VRMTempC:         whole(s.VRMTempC),
+		Drives:           []drive{},
 	}
+	for _, v := range s.Drives {
+		d.Drives = append(d.Drives, drive{Label: v.Label, TempC: whole(v.TempC)})
+	}
+	d.CPUDialPct = cpuDial.pct(d.CPUTempC)
+	d.GPUDialPct = gpuDial.pct(d.GPUTempC)
+	d.LiquidDialPct = liquidDial.pct(d.LiquidTempC)
+	return d
+}
+
+// dialRange is the temperatures at the two ends of a dial, in °C.
+type dialRange struct{ min, max int }
+
+var (
+	cpuDial    = dialRange{20, 95}
+	gpuDial    = dialRange{20, 90}
+	liquidDial = dialRange{20, 45}
+)
+
+// pct is how much of the arc a shown temperature fills. One outside the range
+// pins it.
+func (r dialRange) pct(shown *int) *int {
+	if shown == nil {
+		return nil
+	}
+	share := float64(*shown-r.min) / float64(r.max-r.min)
+	n := int(math.Round(100 * min(max(share, 0), 1)))
+	return &n
 }
 
 // whole rounds a Stat to the whole number the Screen shows.

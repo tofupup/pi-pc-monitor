@@ -25,9 +25,36 @@ type pageState struct {
 
 // dashboard holds the numbers as shown. A null is drawn as "—".
 type dashboard struct {
-	CPUTempC    *int `json:"cpu_temp_c"`
-	GPUTempC    *int `json:"gpu_temp_c"`
-	LiquidTempC *int `json:"liquid_temp_c"`
+	CPUTempC         *int `json:"cpu_temp_c"`
+	CPULoadPct       *int `json:"cpu_load_pct"`
+	CPUPowerW        *int `json:"cpu_power_w"`
+	GPUTempC         *int `json:"gpu_temp_c"`
+	GPUHotspotTempC  *int `json:"gpu_hotspot_temp_c"`
+	GPULoadPct       *int `json:"gpu_load_pct"`
+	GPUPowerW        *int `json:"gpu_power_w"`
+	GPUFanRPM        *int `json:"gpu_fan_rpm"`
+	LiquidTempC      *int `json:"liquid_temp_c"`
+	PumpRPM          *int `json:"pump_rpm"`
+	RadiatorFanRPM   *int `json:"radiator_fan_rpm"`
+	CaseFanRearRPM   *int `json:"case_fan_rear_rpm"`
+	CaseFanTopRPM    *int `json:"case_fan_top_rpm"`
+	CaseFanBottomRPM *int `json:"case_fan_bottom_rpm"`
+	RAMUsedGB        *int `json:"ram_used_gb"`
+	RAMTempC         *int `json:"ram_temp_c"`
+	VRMTempC         *int `json:"vrm_temp_c"`
+
+	Drives []drive `json:"drives"`
+
+	// How much of each dial's arc is filled, 0 to 100.
+	CPUDialPct    *int `json:"cpu_dial_pct"`
+	GPUDialPct    *int `json:"gpu_dial_pct"`
+	LiquidDialPct *int `json:"liquid_dial_pct"`
+}
+
+// drive is a Drive as shown.
+type drive struct {
+	Label string `json:"label"`
+	TempC *int   `json:"temp_c"`
 }
 
 // pages pushes page state to every open page over Server-Sent Events.
