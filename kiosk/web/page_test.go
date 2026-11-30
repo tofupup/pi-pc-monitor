@@ -105,6 +105,19 @@ func (s *openPage) expectText(want string) {
 	}
 }
 
+// textRects is a JS function: each line of each text inside an element, with
+// where it's drawn.
+const textRects = `root => {
+	const out = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+	while (walk.nextNode()) {
+		if (!walk.currentNode.data.trim()) continue;
+		const range = document.createRange();
+		range.selectNodeContents(walk.currentNode);
+		for (const r of range.getClientRects()) if (r.width) out.push([walk.currentNode.data, r]);
+	}
+	return out;
+}`
+
 // expectNothingOverflows checks that everything is on the Screen, inside its own
 // box, and clear of all other text.
 func (s *openPage) expectNothingOverflows() {
@@ -120,14 +133,7 @@ func (s *openPage) expectNothingOverflows() {
 			if (e instanceof SVGElement || getComputedStyle(e).display === "inline") continue;
 			if (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1) problems.push("bigger than its box: " + e.tagName + " " + e.textContent.trim().replace(/\s+/g, " "));
 		}
-		const texts = [];
-		const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-		while (walk.nextNode()) {
-			if (!walk.currentNode.data.trim()) continue;
-			const range = document.createRange();
-			range.selectNodeContents(walk.currentNode);
-			for (const r of range.getClientRects()) if (r.width) texts.push([walk.currentNode.data, r]);
-		}
+		const texts = (` + textRects + `)(document.body);
 		texts.forEach(([a, p], i) => texts.slice(i + 1).forEach(([b, q]) => {
 			const across = Math.min(p.right, q.right) - Math.max(p.left, q.left);
 			const down = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
@@ -164,37 +170,24 @@ func (s *openPage) dialHeight() float64 {
 	return s.evalFloat(`document.querySelector("svg path").getBoundingClientRect().height`)
 }
 
-// textHeight is how high the text that is exactly want is drawn.
-func (s *openPage) textHeight(want string) float64 {
-	s.t.Helper()
-	return s.evalFloat(`[...document.querySelectorAll("body *")]
-		.filter(e => !e.children.length && e.textContent === "` + want + `")
-		.map(e => e.getBoundingClientRect().height)[0] ?? 0`)
-}
-
 // footerLines counts the lines of text below the dials.
 func (s *openPage) footerLines() int {
 	s.t.Helper()
-	return int(s.evalFloat(`(() => {
-		const tops = new Set(), walk = document.createTreeWalker(document.querySelector("footer"), NodeFilter.SHOW_TEXT);
-		while (walk.nextNode()) {
-			if (!walk.currentNode.data.trim()) continue;
-			const range = document.createRange();
-			range.selectNodeContents(walk.currentNode);
-			for (const r of range.getClientRects()) if (r.width) tops.add(Math.round(r.top));
-		}
-		return tops.size;
-	})()`))
+	return int(s.evalFloat(`new Set((` + textRects + `)(document.querySelector("footer")).map(([, r]) => Math.round(r.top))).size`))
 }
 
 // expectArcs checks how much of each dial's arc is filled, in percent.
 func (s *openPage) expectArcs(want string) {
 	s.t.Helper()
-	// Walks each filled arc for the points that are really painted. A round end
-	// reaches a little further than the value, so this is good to 3 %.
+	// Walks each filled arc for the points its dash covers, if it stands out from
+	// its track at all. A round end reaches a little further than the value, so
+	// this is good to 3 %.
 	const filled = `[...document.querySelectorAll("svg")].map(svg => {
 		const arc = svg.querySelector(".fill");
-		if (getComputedStyle(arc).visibility === "hidden") return "none";
+		const paint = getComputedStyle(arc);
+		if (paint.visibility === "hidden") return "none";
+		if (paint.stroke === "none" || paint.opacity !== "1" || paint.strokeOpacity !== "1"
+			|| paint.stroke === getComputedStyle(svg.querySelector(".track")).stroke) return "unseen";
 		let painted = 0;
 		for (let i = 0; i <= 100; i++) {
 			if (arc.isPointInStroke(arc.getPointAtLength(arc.getTotalLength() * i / 100))) painted = i;
@@ -306,7 +299,9 @@ const (
 	validDials  = "CPU 72 °C 41 % · 86 W GPU 66 °C 97 % · 413 W Liquid 35 °C pump 2688 · rad 970 RPM "
 	validExtras = "RAM 23 GB · 45 °C VRM 59 °C GPU hot spot 78 °C GPU fan 1460 RPM Case fans rear 1090 · top 1050 · bottom 1140 RPM "
 	validDrives = "Drives C: Smsng 9100 48 °C D: Smsng 980 40 °C E: TEAM 36 °C"
-	validText   = validDials + validExtras + validDrives
+	dashes      = "CPU — °C — % · — W GPU — °C — % · — W Liquid — °C pump — · rad — RPM " +
+		"RAM — GB · — °C VRM — °C GPU hot spot — °C GPU fan — RPM Case fans rear — · top — · bottom — RPM "
+	validText = validDials + validExtras + validDrives
 )
 
 func TestDashboardShowsEveryStat(t *testing.T) {
@@ -321,9 +316,9 @@ func TestDashboardShowsEveryStat(t *testing.T) {
 func TestDashboardFollowsEveryState(t *testing.T) {
 	s := open(t)
 
-	for _, cpu := range []string{"70", "71", "69"} {
+	for _, cpu := range []int{70, 71, 69} {
 		s.show(dashboard(t, fields{"cpu_temp_c": cpu}))
-		s.expectText(strings.Replace(validText, "CPU 72", "CPU "+cpu, 1))
+		s.expectText(strings.Replace(validText, "CPU 72", fmt.Sprint("CPU ", cpu), 1))
 	}
 }
 
@@ -332,9 +327,7 @@ func TestUnreadableStatsShowADash(t *testing.T) {
 
 	s.show(dashboard(t, allNull()))
 
-	s.expectText("CPU — °C — % · — W GPU — °C — % · — W Liquid — °C pump — · rad — RPM " +
-		"RAM — GB · — °C VRM — °C GPU hot spot — °C GPU fan — RPM Case fans rear — · top — · bottom — RPM " +
-		"Drives C: Smsng 9100 — °C")
+	s.expectText(dashes + "Drives C: Smsng 9100 — °C")
 	s.expectNothingOverflows()
 }
 
@@ -343,9 +336,7 @@ func TestMissingStatsShowADash(t *testing.T) {
 
 	s.show(`{"screen": "dashboard", "dashboard": {"drives": []}}`)
 
-	s.expectText("CPU — °C — % · — W GPU — °C — % · — W Liquid — °C pump — · rad — RPM " +
-		"RAM — GB · — °C VRM — °C GPU hot spot — °C GPU fan — RPM Case fans rear — · top — · bottom — RPM " +
-		"Drives —")
+	s.expectText(dashes + "Drives —")
 	s.expectNothingOverflows()
 }
 
@@ -415,6 +406,14 @@ func TestManyDrivesWrapAndTheDialsGiveUpTheHeight(t *testing.T) {
 			t.Fatalf("%d Drives: the footer has %d lines; want them to wrap", n, lines)
 		}
 	}
+	if got := s.eval(`(() => {
+		const [label, ...rest] = [...document.querySelector("#drives").parentElement.querySelectorAll("span")];
+		const boxes = rest.filter(e => e.id !== "drives").map(e => e.getBoundingClientRect());
+		const firsts = boxes.filter((b, i) => !i || b.top > boxes[i - 1].top).map(b => Math.round(b.left));
+		return firsts[0] > label.getBoundingClientRect().right && new Set(firsts).size === 1 ? "" : firsts.join(" ");
+	})()`); got != "" {
+		t.Fatalf("lines of Drives start at %s; want all of them level, right of their label", got)
+	}
 	// The few spare pixels go first, so it takes 30 Drives to be sure.
 	if after := s.dialHeight(); after >= before || after < 100 {
 		t.Fatalf("the dials went from %.0f to %.0f px high; want them smaller but still readable", before, after)
@@ -453,27 +452,43 @@ func TestTemperaturesAreTheBiggestThingOnTheDashboard(t *testing.T) {
 	s.show(dashboard(t, nil))
 
 	s.expectText(validText)
-	// About 116 px in the prototype, to be readable through the case window.
-	for _, temp := range []string{"72", "66", "35"} {
-		if px := s.textHeight(temp); px < 100 {
-			t.Errorf("%s is drawn %.0f px high; want at least 100", temp, px)
-		}
+	// 116 px in the prototype, to be readable through the case window.
+	got := s.eval(`(() => {
+		const size = e => parseFloat(getComputedStyle(e).fontSize) * (e.getScreenCTM?.().a ?? 1);
+		const all = [...document.querySelectorAll("body *")].filter(e => e.textContent.trim() && e.getClientRects().length);
+		const temps = all.filter(e => !e.children.length && ["72", "66", "35"].includes(e.textContent));
+		const smallest = Math.min(...temps.map(size));
+		const rivals = all.filter(e => !temps.includes(e) && !(e instanceof SVGSVGElement) && size(e) >= smallest);
+		return temps.length !== 3 ? "found " + temps.length + " temperatures"
+			: smallest < 116 ? "a temperature is only " + smallest + " px"
+			: rivals.map(e => e.textContent.trim() + " is as big").join(", ");
+	})()`)
+	if got != "" {
+		t.Fatal(got)
 	}
 }
 
-func TestDialsAre270Degrees(t *testing.T) {
+func TestDialsAre270DegreesOpenAtTheBottom(t *testing.T) {
 	s := open(t)
 
 	s.show(dashboard(t, nil))
 
 	s.expectText(validText)
-	// The arc's length over its whole circle's: 270/360.
-	got := s.evalFloat(`(() => {
-		const track = document.querySelector("svg path"), box = track.getBBox();
-		return track.getTotalLength() / (Math.PI * box.width);
+	// An arc's length over its whole circle's is 270/360, and both its ends are
+	// level, below its middle.
+	got := s.eval(`(() => {
+		const arcs = [...document.querySelectorAll("svg path")];
+		if (arcs.length !== 6) return "found " + arcs.length + " arcs";
+		return arcs.map(arc => {
+			const box = arc.getBBox(), length = arc.getTotalLength();
+			const start = arc.getPointAtLength(0), end = arc.getPointAtLength(length);
+			const share = length / (Math.PI * box.width);
+			const open = Math.abs(start.y - end.y) < 1 && start.x < end.x && start.y > box.y + box.height / 2;
+			return Math.abs(share - 0.75) < 0.005 && open ? "" : "an arc is " + share + " of a circle, open at the bottom: " + open;
+		}).filter(Boolean).join(", ");
 	})()`)
-	if got < 0.745 || got > 0.755 {
-		t.Fatalf("a dial is %.3f of a circle; want 0.75", got)
+	if got != "" {
+		t.Fatal(got)
 	}
 }
 

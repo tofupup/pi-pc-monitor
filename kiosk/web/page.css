@@ -53,7 +53,7 @@ section p { font-size: 23px; line-height: 32px; white-space: nowrap; }
 
 b { color: #f2f3f5; font-weight: 600; }
 
-svg { flex: 0 1 302px; min-height: 0; width: 100%; }
+svg { flex: 0 1 302px; width: 100%; }
 
 path { fill: none; stroke-width: 18; stroke-linecap: round; }
 
@@ -77,9 +77,9 @@ footer {
 footer div, #drives { display: flex; flex-wrap: wrap; column-gap: 24px; }
 
 /* Takes the rest of the line, so Drives that wrap line up under the first. */
-footer #drives { flex: 1; min-width: 0; }
+footer #drives { flex: 1; }
 
-#drives span { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+#drives span { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Many Drives are drawn smaller, so the dials stay readable: even the widest
    labels then fit three to a line. */
