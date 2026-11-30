@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "token": "example-token",
+  "run_id": "9f2c4e7a1b3d5f60",
+  "seq": 43,
+  "sent_at": "2026-11-30T13:05:07.123Z",
+  "reporter_version": "1.0.0",
+  "stats": {
+    "cpu_temp_c": 71.6,
+    "cpu_load_pct": 41.2,
+    "cpu_power_w": 86.4,
+    "gpu_temp_c": 66.3,
+    "gpu_hotspot_temp_c": 78.1,
+    "gpu_load_pct": 97,
+    "gpu_power_w": 412.5,
+    "gpu_fan_rpm": 1460,
+    "liquid_temp_c": 34.8,
+    "pump_rpm": 2688,
+    "radiator_fan_rpm": 970,
+    "case_fan_rear_rpm": 1090,
+    "case_fan_top_rpm": 1050,
+    "case_fan_bottom_rpm": 1140,
+    "ram_used_gb": 23.4,
+    "ram_temp_c": 45.3,
+    "vrm_temp_c": 58.5,
+    "drives": [
+      {
+        "label": "C: Smsng 9100",
+        "temp_c": 48
+      },
+      {
+        "label": "D: Smsng 980",
+        "temp_c": 40
+      },
+      {
+        "label": "E: TEAM",
+        "temp_c": 36
+      },
+      {
+        "label": "F:",
+        "temp_c": 33
+      },
+      {
+        "label": "G: Backup HDD",
+        "temp_c": 38
+      },
+      {
+        "label": "H: Media HDD",
+        "temp_c": 41
+      },
+      {
+        "label": "I:",
+        "temp_c": 35
+      },
+      {
+        "label": "Samsung PSSD…",
+        "temp_c": 30
+      },
+      {
+        "label": "WDC WD40EZR…",
+        "temp_c": 39
+      },
+      {
+        "label": "WD Elements…",
+        "temp_c": null
+      }
+    ]
+  },
+  "alerts": []
+}
