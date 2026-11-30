@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -21,6 +20,7 @@ import (
 	"github.com/chromedp/cdproto/dom"
 	"github.com/chromedp/chromedp"
 
+	"github.com/tofupup/pi-pc-monitor/internal/chromium"
 	"github.com/tofupup/pi-pc-monitor/kiosk/web"
 )
 
@@ -35,16 +35,8 @@ type openPage struct {
 	states chan string
 }
 
-// TestMain puts the browser's profiles where a snap's Chromium and this process
-// both see them. The snap has a /tmp of its own, so a profile there would be
-// left behind: chromedp removes it from the /tmp it sees.
 func TestMain(m *testing.M) {
-	if home, err := os.UserHomeDir(); err == nil {
-		shared := filepath.Join(home, "snap/chromium/common")
-		if _, err := os.Stat(shared); err == nil {
-			os.Setenv("TMPDIR", shared)
-		}
-	}
+	chromium.UseSharedTemp()
 	code := m.Run()
 	closeBrowser()
 	os.Exit(code)
@@ -55,24 +47,12 @@ func TestMain(m *testing.M) {
 var (
 	closeBrowser = func() {}
 	browserTab   = sync.OnceValue(func() context.Context {
-		ctx, cancel := newBrowser(context.Background())
+		ctx, cancel := chromium.New(context.Background())
 		closeBrowser = cancel
 		chromedp.Do(ctx) // starts it; a failure comes back when a page is opened
 		return ctx
 	})
 )
-
-func newBrowser(ctx context.Context) (context.Context, func()) {
-	// Only this repo's own page is loaded, and the sandbox is unavailable in
-	// many containers and CI runners.
-	opts := append(chromedp.DefaultExecAllocatorOptions[:], chromedp.NoSandbox)
-	ctx, cancelAlloc := chromedp.NewExecAllocator(ctx, opts...)
-	ctx, cancelTab := chromedp.NewContext(ctx)
-	return ctx, func() {
-		cancelTab()
-		cancelAlloc()
-	}
-}
 
 // open opens the page alongside other tests' pages, as most of the time goes on
 // waiting for them.
@@ -669,7 +649,7 @@ func TestPageIsSizedForTheScreen(t *testing.T) {
 func TestTheBrowsersProfileIsRemoved(t *testing.T) {
 	var profile string
 	t.Run("open", func(t *testing.T) {
-		ctx, cancel := newBrowser(t.Context())
+		ctx, cancel := chromium.New(t.Context())
 		t.Cleanup(cancel)
 		s := openIn(t, ctx)
 		err := chromedp.Do(s.ctx, chromedp.Func(func(ctx context.Context, tab *chromedp.Target) error {
