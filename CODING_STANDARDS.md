@@ -2,7 +2,8 @@
 
 Read during review.
 
-- **Every test goes red.** List a mutation that breaks the behaviour each new or
-  changed test names, and run `go run ./scripts/mutate FILE` (its header gives
-  the format). Run it again after the last edit. Anything but KILLED by that test
-  is a finding.
+- **Every test goes red.** List mutations that break the behaviour each new or
+  changed test names, one for each thing it claims ("every dial", "biggest",
+  "visible"). The reviewer adds their own to the author's list. Run
+  `go run ./scripts/mutate FILE` (its header gives the format), and again after
+  the last edit. Anything but KILLED by that test is a finding.

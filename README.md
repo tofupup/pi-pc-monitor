@@ -33,4 +33,10 @@ datagrams the Kiosk must drop (`-h` lists the kinds):
 go run ./kiosk/cmd/fake-reporter valid:5 silent:15 wrong-token:5 malformed:5 stale:5 valid:5 stopping silent:5
 ```
 
+To see "—" for every Stat, then the smaller text that many Drives get:
+
+```sh
+go run ./kiosk/cmd/fake-reporter valid:5 all-null:10 many-drives:10
+```
+
 `examples/reports` holds the example Reports that fix the Report's format.

@@ -28,6 +28,8 @@ import (
 // kinds says what each kind of step sends.
 var kinds = []struct{ name, sends string }{
 	{"valid", "valid Reports"},
+	{"all-null", "valid Reports with every Stat unreadable"},
+	{"many-drives", "valid Reports with ten Drives"},
 	{"stopping", "Reports that say the Reporter is stopping"},
 	{"wrong-token", "Reports with a wrong token"},
 	{"malformed", "Reports cut short, so they don't parse"},
@@ -122,11 +124,16 @@ func (f *fakeReporter) send(kind string) {
 	if kind == "silent" {
 		return
 	}
-	r, err := report(f.second)
+	example := "valid"
+	if kind == "all-null" || kind == "many-drives" {
+		example = kind
+	}
+	r, err := report(example, f.second)
 	if err != nil {
 		log.Fatal(err)
 	}
-	if kind == "valid" || kind == "stopping" {
+	switch kind {
+	case "valid", "all-null", "many-drives", "stopping":
 		f.seq++
 	}
 	r["token"] = f.token
@@ -155,10 +162,10 @@ func (f *fakeReporter) send(kind string) {
 	}
 }
 
-// report is the example Report with its temperatures moving: a slow swing from
-// idle to load and back, a minute long.
-func report(second int) (map[string]any, error) {
-	raw, err := examples.Report("valid")
+// report is the named example Report with its dial temperatures moving: a slow
+// swing from idle to load and back, a minute long. One that's unreadable stays so.
+func report(example string, second int) (map[string]any, error) {
+	raw, err := examples.Report(example)
 	if err != nil {
 		return nil, err
 	}
@@ -168,9 +175,15 @@ func report(second int) (map[string]any, error) {
 	}
 	load := (1 - math.Cos(2*math.Pi*float64(second)/60)) / 2
 	values := r["stats"].(map[string]any)
-	values["cpu_temp_c"] = tenth(45 + 45*load)
-	values["gpu_temp_c"] = tenth(35 + 45*load)
-	values["liquid_temp_c"] = tenth(28 + 12*load)
+	for stat, temp := range map[string]float64{
+		"cpu_temp_c":    45 + 45*load,
+		"gpu_temp_c":    35 + 45*load,
+		"liquid_temp_c": 28 + 12*load,
+	} {
+		if values[stat] != nil {
+			values[stat] = tenth(temp)
+		}
+	}
 	return r, nil
 }
 
