@@ -14,6 +14,16 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 The repo is `tofupup/pi-pc-monitor`. The local working copy may not be a git clone, so pass `-R tofupup/pi-pc-monitor` to every `gh issue`/`gh pr`/`gh label` command, and use `repos/tofupup/pi-pc-monitor/...` for `gh api` paths.
 
+## Next ticket
+
+List the **frontier** of a spec (open, agent-ready, unclaimed tickets with no open blocker):
+
+```sh
+gh issue list -R tofupup/pi-pc-monitor --label ready-for-agent --search "-is:blocked no:assignee parent-issue:tofupup/pi-pc-monitor#<spec>"
+```
+
+The v1 spec is #21. Nothing is assigned automatically, so also check `gh pr list` for a ticket already under way.
+
 ## Review findings left open
 
 Comment each one on the open ticket that will own the fix: what was seen, how to reproduce it, and where the code is. Create a ticket if none fits. Done when every open finding has a link.
