@@ -18,9 +18,25 @@ import (
 // What the page is told before the first Report, and for the
 // example Reports valid and all-null.
 const (
-	blankState   = `{"screen": "blank"}`
-	validState   = `{"screen": "dashboard", "dashboard": {"cpu_temp_c": 72, "gpu_temp_c": 66, "liquid_temp_c": 35}}`
-	allNullState = `{"screen": "dashboard", "dashboard": {"cpu_temp_c": null, "gpu_temp_c": null, "liquid_temp_c": null}}`
+	blankState = `{"screen": "blank"}`
+	validState = `{"screen": "dashboard", "dashboard": {
+		"cpu_temp_c": 72, "cpu_load_pct": 41, "cpu_power_w": 86,
+		"gpu_temp_c": 66, "gpu_hotspot_temp_c": 78, "gpu_load_pct": 97, "gpu_power_w": 413, "gpu_fan_rpm": 1460,
+		"liquid_temp_c": 35, "pump_rpm": 2688, "radiator_fan_rpm": 970,
+		"case_fan_rear_rpm": 1090, "case_fan_top_rpm": 1050, "case_fan_bottom_rpm": 1140,
+		"ram_used_gb": 23, "ram_temp_c": 45, "vrm_temp_c": 59,
+		"drives": [{"label": "C: Smsng 9100", "temp_c": 48}, {"label": "D: Smsng 980", "temp_c": 40}, {"label": "E: TEAM", "temp_c": 36}],
+		"cpu_dial_pct": 69, "gpu_dial_pct": 66, "liquid_dial_pct": 60
+	}}`
+	allNullState = `{"screen": "dashboard", "dashboard": {
+		"cpu_temp_c": null, "cpu_load_pct": null, "cpu_power_w": null,
+		"gpu_temp_c": null, "gpu_hotspot_temp_c": null, "gpu_load_pct": null, "gpu_power_w": null, "gpu_fan_rpm": null,
+		"liquid_temp_c": null, "pump_rpm": null, "radiator_fan_rpm": null,
+		"case_fan_rear_rpm": null, "case_fan_top_rpm": null, "case_fan_bottom_rpm": null,
+		"ram_used_gb": null, "ram_temp_c": null, "vrm_temp_c": null,
+		"drives": [{"label": "C: Smsng 9100", "temp_c": null}],
+		"cpu_dial_pct": null, "gpu_dial_pct": null, "liquid_dial_pct": null
+	}}`
 )
 
 func TestValidReportReachesThePage(t *testing.T) {
@@ -89,38 +105,112 @@ func TestMissingStatsReachThePageAsNull(t *testing.T) {
 	page := h.openPage()
 	page.expect(blankState)
 
-	r := example(t, "valid")
-	r["stats"] = map[string]any{}
+	r := example(t, "all-null")
+	drives := r["stats"].(map[string]any)["drives"]
+	delete(drives.([]any)[0].(map[string]any), "temp_c")
+	r["stats"] = map[string]any{"drives": drives}
 	h.send(r)
 
 	page.expect(allNullState)
 }
 
-func TestEveryKnownExampleReportIsAccepted(t *testing.T) {
-	for _, name := range []string{"many-drives", "alerts", "unknown-fields"} {
+func TestUnknownFieldsAndAlertsDoNotChangeTheDashboard(t *testing.T) {
+	for _, name := range []string{"alerts", "unknown-fields"} {
 		t.Run(name, func(t *testing.T) {
 			h := startKiosk(t)
 			page := h.openPage()
 			page.expect(blankState)
 
-			h.send(example(t, name))
+			r := example(t, name)
+			// The unknown-fields example has fewer Drives, so keep those the same.
+			stats := r["stats"].(map[string]any)
+			stats["drives"] = append(stats["drives"].([]any)[:2], map[string]any{"label": "E: TEAM", "temp_c": 36})
+			h.send(r)
 
 			page.expect(validState)
 		})
 	}
 }
 
-func TestTemperaturesAreShownAsWholeDegrees(t *testing.T) {
+func TestEveryDriveReachesThePageInOrderWithItsLabelAsGiven(t *testing.T) {
 	h := startKiosk(t)
 	page := h.openPage()
 	page.expect(blankState)
 
-	r := example(t, "valid")
+	r := example(t, "many-drives")
 	stats := r["stats"].(map[string]any)
-	stats["cpu_temp_c"], stats["gpu_temp_c"], stats["liquid_temp_c"] = 84.49, 84.5, -0.2
+	stats["drives"] = append(stats["drives"].([]any), map[string]any{"label": " <b>&  ünï…", "temp_c": 39.5})
 	h.send(r)
 
-	page.expect(`{"screen": "dashboard", "dashboard": {"cpu_temp_c": 84, "gpu_temp_c": 85, "liquid_temp_c": 0}}`)
+	page.expectDashboard(`{"drives": [
+		{"label": "C: Smsng 9100", "temp_c": 48}, {"label": "D: Smsng 980", "temp_c": 40},
+		{"label": "E: TEAM", "temp_c": 36}, {"label": "F:", "temp_c": 33},
+		{"label": "G: Backup HDD", "temp_c": 38}, {"label": "H: Media HDD", "temp_c": 41},
+		{"label": "I:", "temp_c": 35}, {"label": "Samsung PSS…", "temp_c": 30},
+		{"label": "WD Elements…", "temp_c": null}, {"label": "WDC WD40EZR…", "temp_c": 39},
+		{"label": " <b>&  ünï…", "temp_c": 40}
+	]}`)
+}
+
+func TestMissingNullOrEmptyDrivesReachThePageAsNoDrives(t *testing.T) {
+	for _, stats := range []map[string]any{{}, {"drives": nil}, {"drives": []any{}}} {
+		h := startKiosk(t)
+		page := h.openPage()
+		page.expect(blankState)
+
+		r := example(t, "valid")
+		r["stats"] = stats
+		h.send(r)
+
+		page.expectDashboard(`{"drives": []}`)
+	}
+}
+
+func TestStatsAreShownAsWholeNumbers(t *testing.T) {
+	h := startKiosk(t)
+	page := h.openPage()
+	page.expect(blankState)
+
+	h.send(withTemps(example(t, "valid"), 84.49, 84.5, -0.2))
+
+	page.expectDashboard(`{"cpu_temp_c": 84, "gpu_temp_c": 85, "liquid_temp_c": 0}`)
+}
+
+func TestDialsFillAcrossTheirDefaultRanges(t *testing.T) {
+	for _, tc := range []struct {
+		cpu, gpu, liquid float64
+		want             string
+	}{
+		{20, 20, 20, `{"cpu_dial_pct": 0, "gpu_dial_pct": 0, "liquid_dial_pct": 0}`},
+		{50, 55, 35, `{"cpu_dial_pct": 40, "gpu_dial_pct": 50, "liquid_dial_pct": 60}`},
+		{95, 90, 45, `{"cpu_dial_pct": 100, "gpu_dial_pct": 100, "liquid_dial_pct": 100}`},
+	} {
+		h := startKiosk(t)
+		page := h.openPage()
+		page.expect(blankState)
+
+		h.send(withTemps(example(t, "valid"), tc.cpu, tc.gpu, tc.liquid))
+
+		page.expectDashboard(tc.want)
+	}
+}
+
+func TestAValueOutsideItsDialsRangePinsTheArcAndKeepsTheRealNumber(t *testing.T) {
+	h := startKiosk(t)
+	page := h.openPage()
+	page.expect(blankState)
+
+	h.send(withTemps(example(t, "valid"), 110, 104, 61))
+	page.expectDashboard(`{
+		"cpu_temp_c": 110, "gpu_temp_c": 104, "liquid_temp_c": 61,
+		"cpu_dial_pct": 100, "gpu_dial_pct": 100, "liquid_dial_pct": 100
+	}`)
+
+	h.send(withTemps(example(t, "valid"), -3, 12, 4))
+	page.expectDashboard(`{
+		"cpu_temp_c": -3, "gpu_temp_c": 12, "liquid_temp_c": 4,
+		"cpu_dial_pct": 0, "gpu_dial_pct": 0, "liquid_dial_pct": 0
+	}`)
 }
 
 func TestAPageOpenedLaterGetsTheFullCurrentState(t *testing.T) {
@@ -231,6 +321,12 @@ func TestConfigWithoutAUsableTokenOrPortIsRefused(t *testing.T) {
 			t.Errorf("config %q: error %q doesn't name the file", config, err)
 		}
 	}
+}
+
+func withTemps(report map[string]any, cpu, gpu, liquid float64) map[string]any {
+	stats := report["stats"].(map[string]any)
+	stats["cpu_temp_c"], stats["gpu_temp_c"], stats["liquid_temp_c"] = cpu, gpu, liquid
+	return report
 }
 
 func localAddresses(t *testing.T) []string {

@@ -5,5 +5,5 @@ import "embed"
 
 // Files is the page, served from the root.
 //
-//go:embed index.html page.css page.js
+//go:embed index.html page.css page.js fonts
 var Files embed.FS

@@ -166,7 +166,7 @@ func (s *Service) receive() {
 		if !ok {
 			continue
 		}
-		s.show(pageState{Screen: screenDashboard, Dashboard: r.dashboard()})
+		s.show(pageState{Screen: screenDashboard, Dashboard: r.Stats.dashboard()})
 	}
 }
 

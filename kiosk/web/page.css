@@ -1,3 +1,10 @@
+@font-face {
+  font-family: "Inter";
+  src: url("fonts/InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: block;
+}
+
 * { box-sizing: border-box; margin: 0; }
 
 html { background: #000; }
@@ -8,23 +15,72 @@ body {
   overflow: hidden;
   background: #000;
   color: #f2f3f5;
-  font-family: system-ui, sans-serif;
+  font-family: "Inter", sans-serif;
   font-variant-numeric: tabular-nums;
   cursor: none;
 }
 
 #dashboard {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  align-items: center;
+  display: flex;
+  flex-direction: column;
   height: 100%;
-  text-align: center;
 }
 
 #dashboard[hidden] { display: none; }
 
-h2 { color: #8a8f98; font-size: 32px; font-weight: 600; }
+/* The dials take whatever height the footer leaves. */
+.dials {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+  padding: 8px 8px 6px;
+}
 
-p { font-size: 116px; font-weight: 700; line-height: 1.2; white-space: nowrap; }
+section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
 
-small { color: #8a8f98; font-size: 40px; font-weight: 400; }
+h2, section p, footer { color: #8a8f98; }
+
+h2 { font-size: 28px; font-weight: 600; line-height: 36px; }
+
+section p { font-size: 23px; line-height: 32px; white-space: nowrap; }
+
+b { color: #f2f3f5; font-weight: 600; }
+
+svg { flex: 0 1 302px; width: 100%; }
+
+path { fill: none; stroke-width: 18; stroke-linecap: round; }
+
+.track { stroke: #17191d; }
+
+.fill { stroke: #5cc8ff; }
+
+text { text-anchor: middle; }
+
+.number { fill: #f2f3f5; font-size: 88px; font-weight: 700; letter-spacing: -.02em; }
+
+.unit { fill: #8a8f98; font-size: 26px; }
+
+footer {
+  border-top: 1px solid #1c1e22;
+  padding: 10px 20px 12px;
+  font-size: 20px;
+  line-height: 28px;
+}
+
+footer div, #drives { display: flex; flex-wrap: wrap; column-gap: 24px; }
+
+/* Takes the rest of the line, so Drives that wrap line up under the first. */
+footer #drives { flex: 1; }
+
+#drives span { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Many Drives are drawn smaller, so the dials stay readable: even the widest
+   labels then fit three to a line. */
+#drives:has(> :nth-child(9)) { font-size: 17px; line-height: 23px; column-gap: 20px; }
