@@ -12,5 +12,6 @@ Critical Alerts are raised by Triggers, separate programs or scripts on the PC, 
 
 - The alert-file layout and contents are a contract that every Trigger depends on; changing it breaks existing Triggers.
 - The Alerts and Dismissed folders must be writable by any local user, so a non-elevated script can raise an alert; a stray writer can only produce a strange alert.
+- The Reporter runs as SYSTEM (ADR 0005) and deletes stale records in a folder any user can write to, so it must never follow a link (reparse point) there: it ignores either folder if the folder is a link, and any linked entry inside one. Otherwise a planted junction could make SYSTEM delete files elsewhere. A linked entry in Alerts still raises an alert, as an unreadable file.
 - An empty or unreadable alert file still raises an alert, because an alert must never be silently lost.
 - NTFS tunnelling restores the old creation time if a file is recreated within ~15 s of deletion, so a clear and re-raise that fast counts as the same occurrence.
