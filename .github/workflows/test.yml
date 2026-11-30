@@ -14,9 +14,5 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: Formatting
-        run: test -z "$(gofmt -l . | tee /dev/stderr)"
-      - name: Vet
-        run: go vet ./...
-      - name: Service and page tests
-        run: go test -race ./...
+      - name: Check
+        run: scripts/check

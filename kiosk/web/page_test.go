@@ -85,6 +85,8 @@ func (s *openPage) show(state string) {
 func (s *openPage) expectText(want string) {
 	s.t.Helper()
 	const visible = `document.body.innerText.split(/\s+/).filter(Boolean).join(" ")`
+	// Quoted into the expression: chromedp 0.24 never matched an empty string
+	// passed with WithPollingArgs.
 	quoted, err := json.Marshal(want)
 	if err != nil {
 		s.t.Fatal(err)

@@ -1,2 +1,6 @@
 [tools]
 go = "1.27.4"
+
+[tasks.check]
+description = "Everything CI checks"
+run = "scripts/check"
