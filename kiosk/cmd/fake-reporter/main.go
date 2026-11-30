@@ -122,7 +122,7 @@ func (f *fakeReporter) send(kind string) {
 	if kind == "silent" {
 		return
 	}
-	r, err := stats(f.second)
+	r, err := report(f.second)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -155,9 +155,9 @@ func (f *fakeReporter) send(kind string) {
 	}
 }
 
-// stats is the example Report with its temperatures moving: a slow swing from
+// report is the example Report with its temperatures moving: a slow swing from
 // idle to load and back, a minute long.
-func stats(second int) (map[string]any, error) {
+func report(second int) (map[string]any, error) {
 	raw, err := examples.Report("valid")
 	if err != nil {
 		return nil, err

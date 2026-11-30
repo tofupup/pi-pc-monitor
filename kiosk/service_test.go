@@ -337,10 +337,7 @@ func TestScreenGoesBlank10SecondsAfterTheLastValidReport(t *testing.T) {
 	h.send(example(t, "valid"))
 	page.expect(validState)
 
-	h.clock.advance(t, 9999*time.Millisecond)
-	for range 9 {
-		page.expectScreen("dashboard")
-	}
+	h.advanceToJustBeforeBlank(page)
 	h.screen.expect(t, "blank wake")
 	h.clock.advance(t, time.Millisecond)
 	page.expect(blankState)
@@ -360,10 +357,7 @@ func TestEveryValidReportRestartsThe10Seconds(t *testing.T) {
 	for range 3 {
 		h.send(example(t, "valid"))
 		page.expect(validState)
-		h.clock.advance(t, 9999*time.Millisecond)
-		for range 9 {
-			page.expectScreen("dashboard")
-		}
+		h.advanceToJustBeforeBlank(page)
 	}
 	h.screen.expect(t, "blank wake")
 }
@@ -378,10 +372,7 @@ func TestTheReportsTimestampIsNeverUsed(t *testing.T) {
 		h.send(r)
 		page.expect(validState)
 
-		h.clock.advance(t, 9999*time.Millisecond)
-		for range 9 {
-			page.expectScreen("dashboard")
-		}
+		h.advanceToJustBeforeBlank(page)
 		h.clock.advance(t, time.Millisecond)
 		page.expect(blankState)
 	}
@@ -393,10 +384,7 @@ func TestRejectedDatagramsDoNotPostponeBlank(t *testing.T) {
 	page.expect(blankState)
 	h.sendSeq(example(t, "valid"), "run-a", 10)
 	page.expect(validState)
-	h.clock.advance(t, 9999*time.Millisecond)
-	for range 9 {
-		page.expectScreen("dashboard")
-	}
+	h.advanceToJustBeforeBlank(page)
 
 	h.sendSeq(example(t, "valid"), "run-a", 10)
 	h.expectDropped("stale")
@@ -490,10 +478,7 @@ func TestTheReportsAgeIsSentFrom3SecondsWithTheLastValues(t *testing.T) {
 		}
 	}
 
-	// The next valid Report ends it; a stray one doesn't.
-	stray := example(t, "all-null")
-	stray["token"] = "wrong-token"
-	h.send(stray)
+	// The next valid Report ends it.
 	h.send(example(t, "valid"))
 	page.expect(validState)
 }

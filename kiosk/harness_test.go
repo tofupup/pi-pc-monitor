@@ -270,6 +270,16 @@ func canonical(t *testing.T, s string) string {
 	return string(b)
 }
 
+// advanceToJustBeforeBlank moves time to 1 ms short of 10 s after a Report, and
+// checks that the Dashboard stays up throughout.
+func (h *harness) advanceToJustBeforeBlank(p *page) {
+	h.t.Helper()
+	h.clock.advance(h.t, 9999*time.Millisecond)
+	for range 9 {
+		p.expectScreen("dashboard")
+	}
+}
+
 // fakeClock only moves when a test advances it.
 type fakeClock struct {
 	mu      sync.Mutex

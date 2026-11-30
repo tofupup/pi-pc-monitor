@@ -70,12 +70,12 @@ type Service struct {
 
 	pages pages
 	// Only touched by Start, then by run.
-	shown     pageState
-	last      *report   // the last one accepted
-	lastAt    time.Time // when it was, by this machine's clock
-	ticks     <-chan time.Time
-	stopTicks func()
-	dropped   map[dropReason]bool
+	shown      pageState
+	last       *report   // the last one accepted
+	lastAt     time.Time // when it was, by this machine's clock
+	ticks      <-chan time.Time
+	stopTicks  func()
+	dropLogged map[dropReason]bool
 }
 
 // Start reads the config, opens the Report port and the page's server, and
@@ -108,8 +108,8 @@ func Start(o Options) (*Service, error) {
 		cancel: cancel,
 		done:   make(chan struct{}),
 
-		stopTicks: func() {},
-		dropped:   map[dropReason]bool{},
+		stopTicks:  func() {},
+		dropLogged: map[dropReason]bool{},
 	}
 	s.shown = pageState{Screen: screenBlank}
 	s.power(screenBlank)
@@ -199,7 +199,7 @@ func (s *Service) run(datagrams <-chan []byte) {
 		case d := <-datagrams:
 			s.handle(d)
 		case now := <-s.ticks:
-			s.age(now)
+			s.tick(now)
 		case <-s.done:
 			return
 		}
@@ -226,10 +226,10 @@ func (s *Service) handle(datagram []byte) {
 	s.show(pageState{Screen: screenDashboard, Dashboard: r.Stats.dashboard()})
 }
 
-// age pushes the state again, now that the last Report is older. It goes by the
-// time the tick was due: after a stall that's the past, which leaves time for
-// the Reports that are waiting to be handled before the Screen goes Blank.
-func (s *Service) age(now time.Time) {
+// tick pushes the state again, now that the last Report is older. It goes by the
+// time the tick was due: after a stall that's usually the past, so Reports that
+// waited out the stall are handled before the Screen goes Blank.
+func (s *Service) tick(now time.Time) {
 	age := now.Sub(s.lastAt)
 	if age >= blankAfter {
 		s.blank()
@@ -250,10 +250,10 @@ func (s *Service) blank() {
 
 // logDrop logs the first drop for each reason, so strays can't fill the log.
 func (s *Service) logDrop(reason dropReason) {
-	if s.dropped[reason] {
+	if s.dropLogged[reason] {
 		return
 	}
-	s.dropped[reason] = true
+	s.dropLogged[reason] = true
 	s.log.Warn("Report dropped", "reason", reason)
 }
 
