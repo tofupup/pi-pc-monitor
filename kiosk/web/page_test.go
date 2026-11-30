@@ -8,10 +8,13 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/chromedp/cdproto/browser"
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/css"
 	"github.com/chromedp/cdproto/dom"
@@ -29,6 +32,19 @@ type openPage struct {
 	t      *testing.T
 	ctx    context.Context
 	states chan string
+}
+
+// TestMain puts the browser's profiles where a snap's Chromium and this process
+// both see them. The snap has a /tmp of its own, so a profile there would be
+// left behind: chromedp removes it from the /tmp it sees.
+func TestMain(m *testing.M) {
+	if home, err := os.UserHomeDir(); err == nil {
+		shared := filepath.Join(home, "snap/chromium/common")
+		if _, err := os.Stat(shared); err == nil {
+			os.Setenv("TMPDIR", shared)
+		}
+	}
+	m.Run()
 }
 
 func open(t *testing.T) *openPage {
@@ -617,5 +633,34 @@ func TestPageIsSizedForTheScreen(t *testing.T) {
 	got := s.eval(`document.body.offsetWidth + "x" + document.body.offsetHeight`)
 	if got != "1024x600" {
 		t.Fatalf("page is %s; want 1024x600", got)
+	}
+}
+
+func TestTheBrowsersProfileIsRemoved(t *testing.T) {
+	var profile string
+	t.Run("open", func(t *testing.T) {
+		s := open(t)
+		err := chromedp.Do(s.ctx, chromedp.Func(func(ctx context.Context, tab *chromedp.Target) error {
+			line, err := cdp.Call(ctx, tab, browser.GetBrowserCommandLine, cdp.Empty{})
+			if err != nil {
+				return err
+			}
+			for _, arg := range line.Arguments {
+				if dir, found := strings.CutPrefix(arg, "--user-data-dir="); found {
+					profile = dir
+				}
+			}
+			return nil
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Empty if the browser's own view of the path is somewhere else.
+		if files, err := os.ReadDir(profile); err != nil || len(files) == 0 {
+			t.Errorf("the browser's profile %q can't be seen here to remove: %d files, %v", profile, len(files), err)
+		}
+	})
+	if _, err := os.Stat(profile); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the browser's profile %q is still there: %v", profile, err)
 	}
 }

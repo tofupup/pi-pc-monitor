@@ -56,6 +56,9 @@ func TestEachMutationGetsItsOwnResult(t *testing.T) {
 		{"absent", "=== a/a.go: m\na / b\n---\na * b\n", "a/a.go: m: NOT APPLIED: the old text appears 0 times\n0 of 1 killed\n", false},
 		{"ambiguous", "=== a/a.go: m\nreturn a\n---\nreturn b\n", "a/a.go: m: NOT APPLIED: the old text appears 2 times\n0 of 1 killed\n", false},
 		{"does not build", "=== a/a.go: m\na + b\n---\nnonsense\n", "a/a.go: m: BUILD FAILURE:", false},
+		{"empty new text", "=== a/a.go: m\n + b\n---\n\n", "a/a.go: m: KILLED by TestAdd\n1 of 1 killed\n", true},
+		{"no new text, then another", "=== a/a.go: m\n + b\n---\n=== a/a.go: n\na - b\n---\na * b\n", "a/a.go: m: KILLED by TestAdd\na/a.go: n: SURVIVED\n1 of 2 killed\n", false},
+		{"no new text at the end", "=== a/a.go: m\n + b\n---", "a/a.go: m: KILLED by TestAdd\n1 of 1 killed\n", true},
 		{"one after another", "=== a/a.go: m\na + b\n---\na * b\n\n=== a/a.go: n\na - b\n---\na * b\n", "a/a.go: m: KILLED by TestAdd\na/a.go: n: SURVIVED\n1 of 2 killed\n", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {

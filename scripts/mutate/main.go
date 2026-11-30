@@ -10,6 +10,8 @@
 //	---
 //	11 * time.Second
 //
+// Leave out the new text to delete the old.
+//
 // Each one runs the tests of the package nearest above its file, and is KILLED
 // (a test failed), SURVIVED, NOT APPLIED or a BUILD FAILURE. Only KILLED is a
 // success. It exits 1 unless all of them are.
@@ -100,7 +102,7 @@ func parse(list string) ([]mutation, error) {
 		}
 		head, body, _ := strings.Cut(block, "\n")
 		file, name, named := strings.Cut(head, ": ")
-		before, after, split := strings.Cut(body, "\n---\n")
+		before, after, split := strings.Cut(body+"\n", "\n---\n")
 		if !named || !split || before == "" {
 			return nil, fmt.Errorf("%q isn't \"file: name\", then the old text, \"---\" and the new text", head)
 		}
