@@ -3,6 +3,7 @@
 package kiosk
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -15,13 +16,23 @@ import (
 	"github.com/tofupup/pi-pc-monitor/kiosk/web"
 )
 
-// repeatEvery is how often an unchanged state is pushed again while the Screen
-// is lit, so the page can tell a quiet service from a dead one.
-const repeatEvery = time.Second
+const (
+	// repeatEvery is how often the state is pushed again after a Report while
+	// the Screen is lit, so the page can tell a quiet service from a dead one.
+	repeatEvery = time.Second
+
+	// badgeAfter is how long without a valid Report puts its age on the Screen.
+	badgeAfter = 3 * time.Second
+
+	// blankAfter is how long without a valid Report turns the Screen Blank.
+	blankAfter = 10 * time.Second
+)
 
 // Clock tells time, so tests can control it.
 type Clock interface {
-	// Ticker delivers a tick every d until stop is called.
+	Now() time.Time
+	// Ticker delivers a tick, carrying the time it was due, every d until stop
+	// is called.
 	Ticker(d time.Duration) (ticks <-chan time.Time, stop func())
 }
 
@@ -44,6 +55,7 @@ type Options struct {
 // Service is a running Kiosk service.
 type Service struct {
 	log    *slog.Logger
+	clock  Clock
 	screen Screen
 	token  string
 	udp    net.PacketConn
@@ -57,7 +69,13 @@ type Service struct {
 	running sync.WaitGroup
 
 	pages pages
-	shown pageState // only touched by Start, then by receive
+	// Only touched by Start, then by run.
+	shown      pageState
+	last       *report   // the last one accepted
+	lastAt     time.Time // when it was, by this machine's clock
+	ticks      <-chan time.Time
+	stopTicks  func()
+	dropLogged map[dropReason]bool
 }
 
 // Start reads the config, opens the Report port and the page's server, and
@@ -82,12 +100,16 @@ func Start(o Options) (*Service, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Service{
 		log:    o.Log,
+		clock:  o.Clock,
 		screen: o.Screen,
 		token:  cfg.Token,
 		udp:    udp,
 		page:   listener,
 		cancel: cancel,
 		done:   make(chan struct{}),
+
+		stopTicks:  func() {},
+		dropLogged: map[dropReason]bool{},
 	}
 	s.shown = pageState{Screen: screenBlank}
 	s.power(screenBlank)
@@ -101,16 +123,15 @@ func Start(o Options) (*Service, error) {
 		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
 
-	ticks, stopTicks := o.Clock.Ticker(repeatEvery)
+	datagrams := make(chan []byte)
 	s.running.Add(3)
 	go func() {
 		defer s.running.Done()
-		defer stopTicks()
-		s.repeat(ticks)
+		s.receive(datagrams)
 	}()
 	go func() {
 		defer s.running.Done()
-		s.receive()
+		s.run(datagrams)
 	}()
 	go func() {
 		defer s.running.Done()
@@ -149,8 +170,8 @@ func (s *Service) shutdown(err error) {
 	})
 }
 
-// receive handles datagrams one at a time, in the order they arrive.
-func (s *Service) receive() {
+// receive passes on datagrams in the order they arrive.
+func (s *Service) receive(datagrams chan<- []byte) {
 	buf := make([]byte, 64*1024)
 	for {
 		n, _, err := s.udp.ReadFrom(buf)
@@ -162,24 +183,78 @@ func (s *Service) receive() {
 			}
 			return
 		}
-		r, ok := parseReport(buf[:n], s.token)
-		if !ok {
-			continue
-		}
-		s.show(pageState{Screen: screenDashboard, Dashboard: r.Stats.dashboard()})
-	}
-}
-
-// repeat pushes the current state again on every tick.
-func (s *Service) repeat(ticks <-chan time.Time) {
-	for {
 		select {
-		case <-ticks:
-			s.pages.repeat()
+		case datagrams <- bytes.Clone(buf[:n]):
 		case <-s.done:
 			return
 		}
 	}
+}
+
+// run handles datagrams and ticks one at a time.
+func (s *Service) run(datagrams <-chan []byte) {
+	defer func() { s.stopTicks() }()
+	for {
+		select {
+		case d := <-datagrams:
+			s.handle(d)
+		case now := <-s.ticks:
+			s.tick(now)
+		case <-s.done:
+			return
+		}
+	}
+}
+
+func (s *Service) handle(datagram []byte) {
+	r, drop := parseReport(datagram, s.token)
+	if drop == "" && !r.follows(s.last) {
+		drop = dropStale
+	}
+	if drop != "" {
+		s.logDrop(drop)
+		return
+	}
+	s.last = &r
+	if r.Stopping {
+		s.blank()
+		return
+	}
+	s.lastAt = s.clock.Now()
+	s.stopTicks()
+	s.ticks, s.stopTicks = s.clock.Ticker(repeatEvery)
+	s.show(pageState{Screen: screenDashboard, Dashboard: r.Stats.dashboard()})
+}
+
+// tick pushes the state again, now that the last Report is older. It goes by the
+// time the tick was due: after a stall that's usually the past, so Reports that
+// waited out the stall are handled before the Screen goes Blank.
+func (s *Service) tick(now time.Time) {
+	age := now.Sub(s.lastAt)
+	if age >= blankAfter {
+		s.blank()
+		return
+	}
+	state := s.shown
+	if age >= badgeAfter {
+		state.NoReportS = int(age / time.Second)
+	}
+	s.show(state)
+}
+
+func (s *Service) blank() {
+	s.stopTicks()
+	s.ticks = nil
+	s.show(pageState{Screen: screenBlank})
+}
+
+// logDrop logs the first drop for each reason, so strays can't fill the log.
+func (s *Service) logDrop(reason dropReason) {
+	if s.dropLogged[reason] {
+		return
+	}
+	s.dropLogged[reason] = true
+	s.log.Warn("Report dropped", "reason", reason)
 }
 
 // show is the one way the Screen's state changes: the physical Screen first, if

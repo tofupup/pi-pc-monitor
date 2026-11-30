@@ -26,4 +26,11 @@ go run ./kiosk/cmd/fake-reporter    # in a second terminal
 
 Then open <http://127.0.0.1:47801> at 1024x600.
 
+Give the fake Reporter a script to see the Screen go Blank and wake, or to send
+datagrams the Kiosk must drop (`-h` lists the kinds):
+
+```sh
+go run ./kiosk/cmd/fake-reporter valid:5 silent:15 wrong-token:5 malformed:5 stale:5 valid:5 stopping silent:5
+```
+
 `examples/reports` holds the example Reports that fix the Report's format.

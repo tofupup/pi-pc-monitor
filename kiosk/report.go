@@ -13,7 +13,11 @@ const schema = 1
 type report struct {
 	Schema int    `json:"schema"`
 	Token  string `json:"token"`
-	Stats  stats  `json:"stats"`
+	RunID  string `json:"run_id"`
+	Seq    int64  `json:"seq"`
+	// Stopping marks the last Report before the Reporter stops.
+	Stopping bool  `json:"stopping"`
+	Stats    stats `json:"stats"`
 }
 
 // stats are raw numbers. One that is missing or unreadable is nil.
@@ -42,13 +46,35 @@ type stats struct {
 	} `json:"drives"`
 }
 
-// parseReport reads a datagram, and says whether it's a valid Report.
-func parseReport(datagram []byte, token string) (report, bool) {
+// dropReason is why a datagram isn't a Report to act on. "" is no reason.
+type dropReason string
+
+const (
+	dropUnparsed dropReason = "does not parse"
+	dropToken    dropReason = "wrong token"
+	dropSchema   dropReason = "unknown schema"
+	dropStale    dropReason = "stale"
+)
+
+// parseReport reads a datagram, or says why it isn't a valid Report.
+func parseReport(datagram []byte, token string) (report, dropReason) {
 	var r report
 	if err := json.Unmarshal(datagram, &r); err != nil {
-		return report{}, false
+		return report{}, dropUnparsed
 	}
-	return r, r.Token == token && r.Schema == schema
+	if r.Token != token {
+		return report{}, dropToken
+	}
+	if r.Schema != schema {
+		return report{}, dropSchema
+	}
+	return r, ""
+}
+
+// follows says whether r is newer than last, the Report accepted before it. A
+// new run id is always newer.
+func (r report) follows(last *report) bool {
+	return last == nil || r.RunID != last.RunID || r.Seq > last.Seq
 }
 
 func (s stats) dashboard() *dashboard {

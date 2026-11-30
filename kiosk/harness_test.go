@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -31,6 +32,8 @@ type harness struct {
 	clock  *fakeClock
 	screen *fakeScreen
 	udp    net.Conn
+	drops  dropLog
+	seq    int
 }
 
 func startKiosk(t *testing.T) *harness {
@@ -45,13 +48,13 @@ func startKioskWithConfig(t *testing.T, config string, port int) *harness {
 	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	h := &harness{t: t, clock: newFakeClock(), screen: &fakeScreen{}}
+	h := &harness{t: t, clock: newFakeClock(), screen: &fakeScreen{}, drops: make(dropLog, 100)}
 	svc, err := kiosk.Start(kiosk.Options{
 		ConfigPath: path,
 		DataDir:    t.TempDir(),
 		Clock:      h.clock,
 		Screen:     h.screen,
-		Log:        slog.New(slog.DiscardHandler),
+		Log:        slog.New(slog.NewJSONHandler(h.drops, nil)),
 	})
 	if err != nil {
 		t.Fatalf("starting the Kiosk: %v", err)
@@ -91,7 +94,21 @@ func example(t *testing.T, name string) map[string]any {
 	return r
 }
 
+// send sends a Report as the next one of its run.
 func (h *harness) send(report map[string]any) {
+	h.t.Helper()
+	h.seq++
+	report["seq"] = h.seq
+	h.sendAsIs(report)
+}
+
+func (h *harness) sendSeq(report map[string]any, runID string, seq int) {
+	h.t.Helper()
+	report["run_id"], report["seq"] = runID, seq
+	h.sendAsIs(report)
+}
+
+func (h *harness) sendAsIs(report map[string]any) {
 	h.t.Helper()
 	b, err := json.Marshal(report)
 	if err != nil {
@@ -105,6 +122,51 @@ func (h *harness) sendRaw(b []byte) {
 	if _, err := h.udp.Write(b); err != nil {
 		h.t.Fatal(err)
 	}
+}
+
+// dropLog reads the reason out of each dropped datagram the Kiosk logs.
+type dropLog chan string
+
+func (l dropLog) Write(line []byte) (int, error) {
+	var r struct{ Msg, Reason string }
+	if err := json.Unmarshal(line, &r); err != nil {
+		return 0, err
+	}
+	if r.Msg == "Report dropped" {
+		l <- r.Reason
+	}
+	return len(line), nil
+}
+
+// expectDropped waits until the Kiosk says it dropped a datagram for reason.
+// Only the first drop for each reason is logged.
+func (h *harness) expectDropped(reason string) {
+	h.t.Helper()
+	select {
+	case got := <-h.drops:
+		if got != reason {
+			h.t.Fatalf("dropped for %q; want %q", got, reason)
+		}
+	case <-time.After(ioTimeout):
+		h.t.Fatalf("no drop was logged; want %q", reason)
+	}
+}
+
+// sendMarker sends a datagram that's dropped for reason, and waits until it is.
+// Datagrams are handled in order, so everything sent before it has been handled.
+func (h *harness) sendMarker(reason string) {
+	h.t.Helper()
+	switch reason {
+	case "does not parse":
+		h.sendRaw([]byte("{"))
+	case "wrong token":
+		stray := example(h.t, "valid")
+		stray["token"] = "marker"
+		h.sendAsIs(stray)
+	default:
+		h.t.Fatalf("no marker is dropped for %q", reason)
+	}
+	h.expectDropped(reason)
 }
 
 // page is one connection to the Kiosk's page state, as the page opens it.
@@ -173,6 +235,16 @@ func (p *page) expectDashboard(want string) {
 	}
 }
 
+// expectScreen checks only what the next state pushed to the page shows.
+func (p *page) expectScreen(want string) {
+	p.t.Helper()
+	got := p.next()
+	var state struct{ Screen string }
+	if err := json.Unmarshal([]byte(got), &state); err != nil || state.Screen != want {
+		p.t.Fatalf("page state: %s; want the Screen to be %q", got, want)
+	}
+}
+
 // next is the next state pushed to the page.
 func (p *page) next() string {
 	p.t.Helper()
@@ -198,6 +270,16 @@ func canonical(t *testing.T, s string) string {
 	return string(b)
 }
 
+// advanceToJustBeforeBlank moves time to 1 ms short of 10 s after a Report, and
+// checks that the Dashboard stays up throughout.
+func (h *harness) advanceToJustBeforeBlank(p *page) {
+	h.t.Helper()
+	h.clock.advance(h.t, 9999*time.Millisecond)
+	for range 9 {
+		p.expectScreen("dashboard")
+	}
+}
+
 // fakeClock only moves when a test advances it.
 type fakeClock struct {
 	mu      sync.Mutex
@@ -216,34 +298,64 @@ func newFakeClock() *fakeClock {
 	return &fakeClock{now: time.Date(2026, 11, 30, 13, 0, 0, 0, time.UTC)}
 }
 
+func (c *fakeClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
 func (c *fakeClock) Ticker(d time.Duration) (<-chan time.Time, func()) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	t := &fakeTicker{every: d, next: c.now.Add(d), c: make(chan time.Time), stop: make(chan struct{})}
 	c.tickers = append(c.tickers, t)
-	return t.c, sync.OnceFunc(func() { close(t.stop) })
+	return t.c, sync.OnceFunc(func() {
+		close(t.stop)
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.tickers = slices.DeleteFunc(c.tickers, func(o *fakeTicker) bool { return o == t })
+	})
 }
 
-// advance moves time on, handing every due tick to whoever waits for it.
+// advance moves time on, handing every due tick, in order, to whoever waits for
+// it. The last tick may still be being handled when it returns.
 func (c *fakeClock) advance(t *testing.T, d time.Duration) {
 	t.Helper()
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	if len(c.tickers) == 0 {
-		t.Fatal("nothing is waiting on the fake clock")
-	}
-	c.now = c.now.Add(d)
-	for _, tk := range c.tickers {
-		for !tk.next.After(c.now) {
-			select {
-			case tk.c <- tk.next:
-			case <-tk.stop:
-			case <-time.After(ioTimeout):
-				t.Fatal("a tick of the fake clock was never taken")
-			}
-			tk.next = tk.next.Add(tk.every)
+	target := c.now.Add(d)
+	c.mu.Unlock()
+	for {
+		tk, at := c.nextTick(target)
+		if tk == nil {
+			return
+		}
+		select {
+		case tk.c <- at:
+		case <-tk.stop:
+		case <-time.After(ioTimeout):
+			t.Fatal("a tick of the fake clock was never taken")
 		}
 	}
+}
+
+// nextTick moves time to the first tick due by target, or to target if none is.
+func (c *fakeClock) nextTick(target time.Time) (*fakeTicker, time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var first *fakeTicker
+	for _, tk := range c.tickers {
+		if !tk.next.After(target) && (first == nil || tk.next.Before(first.next)) {
+			first = tk
+		}
+	}
+	if first == nil {
+		c.now = target
+		return nil, target
+	}
+	at := first.next
+	c.now = at
+	first.next = at.Add(first.every)
+	return first, at
 }
 
 // fakeScreen records what the Kiosk asked of the Screen.

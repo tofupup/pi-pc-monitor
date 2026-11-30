@@ -539,6 +539,78 @@ func TestNothingIsShownWhileBlank(t *testing.T) {
 	}
 }
 
+// aged is a Dashboard with no Report since, for age seconds.
+func aged(t *testing.T, age int, change fields) string {
+	t.Helper()
+	return strings.Replace(dashboard(t, change), "{", fmt.Sprintf(`{"no_report_s": %d, `, age), 1)
+}
+
+func TestTheReportsAgeShowsInABadgeAtTheTopRight(t *testing.T) {
+	s := open(t)
+
+	for _, age := range []int{3, 4, 9} {
+		s.show(aged(t, age, nil))
+		s.expectText(validText + fmt.Sprintf(" No Report for %d s", age))
+	}
+	s.expectNothingOverflows()
+	if at := s.eval(`(() => {
+		const r = document.getElementById("badge").getBoundingClientRect();
+		return r.left > 512 && r.right > 974 && r.bottom < 100 ? "top right" : JSON.stringify(r);
+	})()`); at != "top right" {
+		t.Fatalf("badge is at %s; want the top right", at)
+	}
+
+	s.show(dashboard(t, nil))
+	s.expectText(validText)
+}
+
+func TestTheBadgeCoversNothing(t *testing.T) {
+	s := open(t)
+	// The dials move and shrink as the Drives take more lines.
+	for count := range 13 {
+		drives := make([]drive, count)
+		for i := range drives {
+			drives[i] = drive{"C: Smsng 9100", 48}
+		}
+		text := "—"
+		if count > 0 {
+			text = strings.TrimSpace(strings.Repeat("C: Smsng 9100 48 °C ", count))
+		}
+		s.show(aged(t, 9, fields{"drives": drives}))
+		s.expectText(validDials + validExtras + "Drives " + text + " No Report for 9 s")
+		if got := s.eval(`(async () => {
+			await document.fonts.ready;
+			const badge = document.getElementById("badge"), b = badge.getBoundingClientRect();
+			const boxes = (` + textRects + `)(document.body).filter(([text]) => text !== badge.textContent);
+			for (const arc of document.querySelectorAll("path")) {
+				const m = arc.getScreenCTM(), half = parseFloat(getComputedStyle(arc).strokeWidth) * m.a / 2;
+				for (let i = 0; i <= 200; i++) {
+					const p = arc.getPointAtLength(arc.getTotalLength() * i / 200).matrixTransform(m);
+					boxes.push(["an arc", new DOMRect(p.x - half, p.y - half, 2 * half, 2 * half)]);
+				}
+			}
+			const under = boxes.filter(([, r]) => r.left < b.right && b.left < r.right && r.top < b.bottom && b.top < r.bottom);
+			return [...new Set(under.map(([what]) => what))].join(", ");
+		})()`); got != "" {
+			t.Errorf("with %d Drives the badge covers %s", count, got)
+		}
+	}
+}
+
+func TestNothingIsDrawnWhileBlankAfterABadge(t *testing.T) {
+	s := open(t)
+	s.show(aged(t, 9, nil))
+	s.expectText(validText + " No Report for 9 s")
+
+	s.show(`{"screen": "blank"}`)
+
+	s.expectText("")
+	if drawn := s.eval(`[...document.querySelectorAll("body *")]
+		.filter(e => e.getBoundingClientRect().width).map(e => e.outerHTML).join(" ")`); drawn != "" {
+		t.Fatalf("drawn while Blank: %s", drawn)
+	}
+}
+
 func TestPageIsSizedForTheScreen(t *testing.T) {
 	s := open(t)
 

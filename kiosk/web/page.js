@@ -1,11 +1,14 @@
 // Draws the state the Kiosk's service pushes. Every rule lives in the service.
 const dashboard = document.getElementById("dashboard");
+const badge = document.getElementById("badge");
 
 const shown = value => value ?? "—";
 
 function draw(state) {
   dashboard.hidden = state.screen !== "dashboard";
   if (!state.dashboard) return;
+  badge.hidden = state.no_report_s === undefined;
+  badge.textContent = `No Report for ${state.no_report_s} s`;
   for (const el of dashboard.querySelectorAll("[data-stat]")) {
     el.textContent = shown(state.dashboard[el.dataset.stat]);
   }

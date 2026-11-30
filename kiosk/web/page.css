@@ -21,6 +21,7 @@ body {
 }
 
 #dashboard {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -84,3 +85,21 @@ footer #drives { flex: 1; }
 /* Many Drives are drawn smaller, so the dials stay readable: even the widest
    labels then fit three to a line. */
 #drives:has(> :nth-child(9)) { font-size: 17px; line-height: 23px; column-gap: 20px; }
+
+/* Two lines, to fit beside the Liquid dial's label and above its arc. */
+#badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 112px;
+  padding: 3px 0;
+  border: 1px solid #4a4e55;
+  border-radius: 6px;
+  background: #222;
+  color: #b4b8bf;
+  font-size: 18px;
+  line-height: 22px;
+  text-align: center;
+}
+
+#badge[hidden] { display: none; }

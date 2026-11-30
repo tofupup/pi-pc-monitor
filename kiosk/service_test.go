@@ -1,6 +1,7 @@
 package kiosk_test
 
 import (
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -38,6 +39,11 @@ const (
 		"cpu_dial_pct": null, "gpu_dial_pct": null, "liquid_dial_pct": null
 	}}`
 )
+
+// agedState is validState with no Report since, for age seconds.
+func agedState(age int) string {
+	return strings.Replace(validState, "{", fmt.Sprintf(`{"no_report_s": %d, `, age), 1)
+}
 
 func TestValidReportReachesThePage(t *testing.T) {
 	h := startKiosk(t)
@@ -236,11 +242,265 @@ func TestStateIsPushedAgainEverySecondWhileTheScreenIsLit(t *testing.T) {
 		h.send(example(t, "all-null"))
 		page.expect(allNullState)
 
-		h.clock.advance(t, time.Millisecond)
-		page.expect(allNullState)
+		// A push is due a second after the last one, whatever it was.
+		h.clock.advance(t, 999*time.Millisecond)
 		h.send(example(t, "valid"))
 		page.expect(validState)
+		h.clock.advance(t, time.Second)
+		page.expect(validState)
+		h.clock.advance(t, time.Second)
+		page.expect(validState)
 	}
+}
+
+func TestOnlyRejectedDatagramsLeaveTheScreenBlank(t *testing.T) {
+	for _, c := range []struct {
+		name, reason, marker string
+		change               func(r map[string]any)
+	}{
+		{"wrong token", "wrong token", "does not parse", func(r map[string]any) { r["token"] = "wrong-token" }},
+		{"unknown schema", "unknown schema", "does not parse", func(r map[string]any) { r["schema"] = 2 }},
+		{"does not parse", "does not parse", "wrong token", func(r map[string]any) { r["stats"] = 7 }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := startKiosk(t)
+			page := h.openPage()
+			page.expect(blankState)
+
+			stray := example(t, "valid")
+			c.change(stray)
+			h.send(stray)
+			h.expectDropped(c.reason)
+			h.sendMarker(c.marker)
+
+			h.screen.expect(t, "blank")
+			h.send(example(t, "all-null"))
+			page.expect(allNullState)
+		})
+	}
+}
+
+func TestReportWithASequenceNumberThatIsNotHigherIsDropped(t *testing.T) {
+	for _, seq := range []int{10, 9, 0, -1} {
+		h := startKiosk(t)
+		page := h.openPage()
+		page.expect(blankState)
+		h.sendSeq(example(t, "valid"), "run-a", 10)
+		page.expect(validState)
+
+		h.sendSeq(example(t, "all-null"), "run-a", seq)
+
+		h.expectDropped("stale")
+		h.sendSeq(example(t, "valid"), "run-a", 11)
+		page.expect(validState)
+	}
+}
+
+func TestADroppedReportsSequenceNumberDoesNotCount(t *testing.T) {
+	h := startKiosk(t)
+	page := h.openPage()
+	page.expect(blankState)
+	h.sendSeq(example(t, "valid"), "run-a", 10)
+	page.expect(validState)
+
+	stray := example(t, "valid")
+	stray["token"] = "wrong-token"
+	h.sendSeq(stray, "run-a", 1000)
+	h.sendSeq(stray, "run-b", 1000)
+	h.sendSeq(example(t, "valid"), "run-a", 9)
+	h.expectDropped("wrong token")
+	h.expectDropped("stale")
+	h.sendSeq(example(t, "all-null"), "run-a", 11)
+
+	page.expect(allNullState)
+}
+
+func TestReportWithANewRunIDIsAlwaysAccepted(t *testing.T) {
+	h := startKiosk(t)
+	page := h.openPage()
+	page.expect(blankState)
+	h.sendSeq(example(t, "valid"), "run-a", 10)
+	page.expect(validState)
+
+	h.sendSeq(example(t, "all-null"), "run-b", 1)
+	page.expect(allNullState)
+	h.sendSeq(example(t, "valid"), "run-b", 2)
+	page.expect(validState)
+}
+
+func TestScreenGoesBlank10SecondsAfterTheLastValidReport(t *testing.T) {
+	h := startKiosk(t)
+	page := h.openPage()
+	page.expect(blankState)
+	// Part of a second in, so the 10 s can't count from the Kiosk's start.
+	h.clock.advance(t, 300*time.Millisecond)
+	h.send(example(t, "valid"))
+	page.expect(validState)
+
+	h.advanceToJustBeforeBlank(page)
+	h.screen.expect(t, "blank wake")
+	h.clock.advance(t, time.Millisecond)
+	page.expect(blankState)
+	h.screen.expect(t, "blank wake blank")
+
+	// Nothing more is pushed until a Report wakes the Screen.
+	h.clock.advance(t, time.Hour)
+	h.send(example(t, "all-null"))
+	page.expect(allNullState)
+	h.screen.expect(t, "blank wake blank wake")
+}
+
+func TestEveryValidReportRestartsThe10Seconds(t *testing.T) {
+	h := startKiosk(t)
+	page := h.openPage()
+	page.expect(blankState)
+	for range 3 {
+		h.send(example(t, "valid"))
+		page.expect(validState)
+		h.advanceToJustBeforeBlank(page)
+	}
+	h.screen.expect(t, "blank wake")
+}
+
+func TestTheReportsTimestampIsNeverUsed(t *testing.T) {
+	for _, sentAt := range []any{"2001-01-01T00:00:00.000Z", "2099-01-01T00:00:00.000Z", "not a time", nil} {
+		h := startKiosk(t)
+		page := h.openPage()
+		page.expect(blankState)
+		r := example(t, "valid")
+		r["sent_at"] = sentAt
+		h.send(r)
+		page.expect(validState)
+
+		h.advanceToJustBeforeBlank(page)
+		h.clock.advance(t, time.Millisecond)
+		page.expect(blankState)
+	}
+}
+
+func TestRejectedDatagramsDoNotPostponeBlank(t *testing.T) {
+	h := startKiosk(t)
+	page := h.openPage()
+	page.expect(blankState)
+	h.sendSeq(example(t, "valid"), "run-a", 10)
+	page.expect(validState)
+	h.advanceToJustBeforeBlank(page)
+
+	h.sendSeq(example(t, "valid"), "run-a", 10)
+	h.expectDropped("stale")
+	h.sendMarker("wrong token")
+	h.sendMarker("does not parse")
+	h.clock.advance(t, time.Millisecond)
+
+	page.expect(blankState)
+}
+
+func TestAStaleReportDoesNotWakeTheScreen(t *testing.T) {
+	h := startKiosk(t)
+	page := h.openPage()
+	page.expect(blankState)
+	h.sendSeq(example(t, "valid"), "run-a", 10)
+	page.expect(validState)
+	h.clock.advance(t, 10*time.Second)
+	for range 9 {
+		page.expectScreen("dashboard")
+	}
+	page.expect(blankState)
+
+	h.sendSeq(example(t, "valid"), "run-a", 10)
+	h.expectDropped("stale")
+	h.sendMarker("does not parse")
+
+	h.screen.expect(t, "blank wake blank")
+	h.sendSeq(example(t, "all-null"), "run-a", 11)
+	page.expect(allNullState)
+}
+
+func TestAStoppingReportBlanksTheScreenAtOnceAndTheNextReportWakesIt(t *testing.T) {
+	for _, next := range []struct {
+		name, runID string
+		seq         int
+	}{{"same run", "run-a", 13}, {"new run", "run-b", 1}} {
+		t.Run(next.name, func(t *testing.T) {
+			h := startKiosk(t)
+			page := h.openPage()
+			page.expect(blankState)
+			h.sendSeq(example(t, "valid"), "run-a", 10)
+			page.expect(validState)
+
+			h.sendSeq(example(t, "stopping"), "run-a", 12)
+			page.expect(blankState)
+			h.screen.expect(t, "blank wake blank")
+
+			// One it overtook on the way doesn't wake the Screen.
+			h.sendSeq(example(t, "valid"), "run-a", 11)
+			h.expectDropped("stale")
+			h.sendMarker("does not parse")
+			h.screen.expect(t, "blank wake blank")
+
+			h.sendSeq(example(t, "all-null"), next.runID, next.seq)
+			page.expect(allNullState)
+			h.screen.expect(t, "blank wake blank wake")
+		})
+	}
+}
+
+func TestAStoppingReportWhileBlankLeavesTheScreenBlank(t *testing.T) {
+	h := startKiosk(t)
+	page := h.openPage()
+	page.expect(blankState)
+
+	h.send(example(t, "stopping"))
+	h.sendMarker("does not parse")
+
+	h.screen.expect(t, "blank")
+}
+
+func TestTheReportsAgeIsSentFrom3SecondsWithTheLastValues(t *testing.T) {
+	h := startKiosk(t)
+	page := h.openPage()
+	page.expect(blankState)
+	for range 2 {
+		h.clock.advance(t, 300*time.Millisecond)
+		h.send(example(t, "valid"))
+		page.expect(validState)
+
+		for range 2 {
+			h.clock.advance(t, time.Second)
+			page.expect(validState)
+		}
+		h.clock.advance(t, 999*time.Millisecond)
+		h.clock.advance(t, time.Millisecond)
+		page.expect(agedState(3))
+		for age := 4; age <= 9; age++ {
+			h.clock.advance(t, time.Second)
+			page.expect(agedState(age))
+		}
+	}
+
+	// The next valid Report ends it.
+	h.send(example(t, "valid"))
+	page.expect(validState)
+}
+
+func TestARejectedStoppingReportDoesNotBlankTheScreen(t *testing.T) {
+	h := startKiosk(t)
+	page := h.openPage()
+	page.expect(blankState)
+	h.sendSeq(example(t, "valid"), "run-a", 10)
+	page.expect(validState)
+
+	h.sendSeq(example(t, "stopping"), "run-a", 10)
+	h.expectDropped("stale")
+	stray := example(t, "stopping")
+	stray["token"] = "wrong-token"
+	h.sendSeq(stray, "run-a", 11)
+	h.expectDropped("wrong token")
+	h.sendMarker("does not parse")
+
+	h.screen.expect(t, "blank wake")
+	h.sendSeq(example(t, "all-null"), "run-a", 11)
+	page.expect(allNullState)
 }
 
 func TestScreenIsBlankUntilTheFirstValidReportWakesIt(t *testing.T) {
