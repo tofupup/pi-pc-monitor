@@ -19,8 +19,11 @@ func (s screenState) lit() bool { return s != screenBlank }
 
 // pageState is everything the page draws. It's always sent whole.
 type pageState struct {
-	Screen    screenState `json:"screen"`
-	Dashboard *dashboard  `json:"dashboard,omitempty"`
+	Screen screenState `json:"screen"`
+	// NoReportS is how many seconds ago the last valid Report came, once that's
+	// long enough to show.
+	NoReportS int        `json:"no_report_s,omitempty"`
+	Dashboard *dashboard `json:"dashboard,omitempty"`
 }
 
 // dashboard holds the numbers as shown. A null is drawn as "—".
@@ -61,7 +64,6 @@ type drive struct {
 type pages struct {
 	mu   sync.Mutex
 	last []byte
-	lit  bool
 	open map[chan []byte]struct{}
 }
 
@@ -73,20 +75,6 @@ func (p *pages) publish(state pageState) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.last = b
-	p.lit = state.Screen.lit()
-	p.pushAll()
-}
-
-// repeat pushes the current state again, unless the Screen is Blank.
-func (p *pages) repeat() {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.lit {
-		p.pushAll()
-	}
-}
-
-func (p *pages) pushAll() {
 	for c := range p.open {
 		push(c, p.last)
 	}

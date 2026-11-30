@@ -50,6 +50,8 @@ func main() {
 
 type systemClock struct{}
 
+func (systemClock) Now() time.Time { return time.Now() }
+
 func (systemClock) Ticker(d time.Duration) (<-chan time.Time, func()) {
 	t := time.NewTicker(d)
 	return t.C, t.Stop
