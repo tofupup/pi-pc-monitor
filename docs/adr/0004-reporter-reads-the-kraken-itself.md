@@ -12,4 +12,6 @@ FanControl, running as a service from boot, controls the Kraken's pump and radia
 
 - If the Reporter embeds LibreHardwareMonitor, its Kraken support stays switched off so it never opens the Kraken. Its read-only access to the motherboard's fan chip is safe alongside FanControl, which takes the same system-wide lock and whose settings it never writes.
 - The Reporter writes only the status request, never a speed or a control mode. Controlling cooling is FanControl's job.
-- Whether the Kraken answers after a full power cut without liquidctl's start-up sequence is still unverified. If it doesn't, the Reporter's reader also needs that sequence.
+- Checked on the real PC with a throwaway probe that never sends liquidctl's start-up sequence (#18). After a power cut the Kraken answered it with FanControl not yet running, and also when FanControl was already up, so the Reporter's reader doesn't need that sequence. Beside FanControl's service, the probe's liquid temperature matched FanControl's within 0.2 °C through a CPU load and after it.
+- One gap remains: with FanControl not running, the liquid temperature stayed at one plausible value for about three minutes, and wasn't seen to change until FanControl was controlling the Kraken. If it ever looks stuck without FanControl, check this first.
+- About 4 reports a second were queued even with FanControl not running, against 5–6 with it, so the queue has to be cleared whether or not FanControl is up. What sends the rest wasn't identified.

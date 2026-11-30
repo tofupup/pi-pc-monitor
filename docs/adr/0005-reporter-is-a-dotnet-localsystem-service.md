@@ -11,6 +11,8 @@ The Reporter is written in C# on .NET 10 and embeds LibreHardwareMonitorLib with
 
 ## Consequences
 
-- The Reporter runs in session 0. Whether NVAPI and the Kraken's HID device can be read from there is an inference from FanControl and OhmGraphite, still to be confirmed on the real PC. If they can't, this decision gets reopened.
+- The Reporter runs in session 0. A throwaway probe run as a LocalSystem service on the real PC read every must-have Stat from there, including the GPU and the Kraken's HID device, with Memory integrity on (#18).
+- Windows sends the service `PRESHUTDOWN` on both a restart and a shut down, and `STOP` on a manual stop. Fast Startup isn't available on this PC, so it wasn't tested, and neither was suspend, because the owner doesn't use sleep.
+- One sensor update usually takes about 0.1 s, but one took 1.8 s, so a Report can occasionally be late.
 - The `pcmon` command-line tool is a separate, non-elevated executable in the same .NET solution. A shared library holds the alert-file rules, and the tool never talks to the Reporter (ADR 0002).
 - Both are published self-contained, so the PC needs no separately installed .NET runtime, at a cost of about 70 MB on disk for the Reporter.
