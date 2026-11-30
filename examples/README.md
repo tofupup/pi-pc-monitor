@@ -25,3 +25,13 @@ is one compact line.
   file's creation time in UTC. `since` is that time as display-ready local text.
   `detail` may be empty.
 - `stopping` is present, and `true`, only on the final Report.
+
+## Adding a field
+
+Adding a Stat or any other field doesn't bump `schema` (ADR 0001). Add it to:
+
+1. every example;
+2. the matching list in `examples_test.go` (`statFields` for a Stat), which is
+   kept by hand so that a misspelt or forgotten field fails.
+
+Renaming or removing a field is a breaking change.

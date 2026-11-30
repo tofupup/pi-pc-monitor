@@ -7,7 +7,8 @@ The Kiosk and the fake Reporter need only [Go](https://go.dev/dl/), at the
 version in `go.mod` (or `mise install`). The page tests also need Chromium or
 Google Chrome on the `PATH`.
 
-Run all the tests (CI does the same on every push):
+Run everything CI checks on every push with `scripts/check` (or
+`mise run check`). To run the tests alone:
 
 ```sh
 go test ./...          # everything
