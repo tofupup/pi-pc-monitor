@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-Issues live in GitHub Issues for tofupup/pi-pc-monitor, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Issues live in GitHub Issues for tofupup/pi-pc-monitor, via the `gh` CLI. See `docs/agents/issue-tracker.md`, also when a review finding is left open.
 
 ### Triage labels
 
