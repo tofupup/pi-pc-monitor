@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 namespace PcMonitor;
 
 /// <summary>The real sensors. Needs Administrator or SYSTEM, and PawnIO.</summary>
-sealed class LibreHardwareMonitorSensors : ISensors, IDisposable
+sealed class LibreHardwareMonitorSensors : ISensors
 {
     readonly Computer _computer = new()
     {

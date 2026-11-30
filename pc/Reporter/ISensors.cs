@@ -2,8 +2,9 @@ namespace PcMonitor;
 
 /// <summary>
 /// LibreHardwareMonitor's readings: the hardware edge, faked in tests.
+/// Disposing closes the sensors.
 /// </summary>
-public interface ISensors
+public interface ISensors : IDisposable
 {
     /// <summary>
     /// Reads the sensors now. Keys are LibreHardwareMonitor's full identifiers,

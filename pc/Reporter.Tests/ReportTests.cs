@@ -50,12 +50,17 @@ public sealed class ReportTests : IDisposable
         AssertSame(ExampleSoFar("all-null", got), got);
     }
 
+    public static TheoryData<string, string> Sensors => new()
+    {
+        { "/amdcpu/0/temperature/2", "cpu_temp_c" },
+        { "/amdcpu/0/load/0", "cpu_load_pct" },
+        { "/gpu-nvidia/0/temperature/0", "gpu_temp_c" },
+        { "/gpu-nvidia/0/load/0", "gpu_load_pct" },
+        { "/ram/data/0", "ram_used_gb" },
+    };
+
     [Theory]
-    [InlineData("/amdcpu/0/temperature/2", "cpu_temp_c")]
-    [InlineData("/amdcpu/0/load/0", "cpu_load_pct")]
-    [InlineData("/gpu-nvidia/0/temperature/0", "gpu_temp_c")]
-    [InlineData("/gpu-nvidia/0/load/0", "gpu_load_pct")]
-    [InlineData("/ram/data/0", "ram_used_gb")]
+    [MemberData(nameof(Sensors))]
     public void AStatThatCannotBeReadIsNullAndTheOthersStay(string sensor, string stat)
     {
         _h.Start().Receive();
@@ -84,14 +89,15 @@ public sealed class ReportTests : IDisposable
         Assert.All(MustHaves, s => Assert.NotNull(back[s]));
     }
 
-    [Fact]
-    public void ReadingsAreRawAndUnsmoothed()
+    [Theory]
+    [MemberData(nameof(Sensors))]
+    public void ReadingsAreRawAndUnsmoothed(string sensor, string stat)
     {
         _h.Start().Receive();
         foreach (var v in new[] { 30.125f, 95.875f, 0.0625f })
         {
-            _h.Sensors.Readings["/amdcpu/0/temperature/2"] = v;
-            Assert.Equal(v, _h.NextSecond()["stats"]!["cpu_temp_c"]!.GetValue<float>());
+            _h.Sensors.Readings[sensor] = v;
+            Assert.Equal(v, _h.NextSecond()["stats"]![stat]!.GetValue<float>());
         }
     }
 
@@ -116,10 +122,12 @@ public sealed class ReportTests : IDisposable
     {
         var first = _h.Start().Receive()["run_id"]!.GetValue<string>();
         Assert.Matches("^[0-9a-f]{16}$", first);
-        Assert.Equal(first, _h.NextSecond()["run_id"]!.GetValue<string>());
 
-        using var other = new Harness();
-        Assert.NotEqual(first, other.Start().Receive()["run_id"]!.GetValue<string>());
+        // Same config, port and clock, so only chance can tell the runs apart.
+        _h.Stop();
+        var second = _h.Start().Receive()["run_id"]!.GetValue<string>();
+        Assert.NotEqual(first, second);
+        Assert.Equal(second, _h.NextSecond()["run_id"]!.GetValue<string>());
     }
 
     [Fact]
@@ -140,7 +148,7 @@ public sealed class ReportTests : IDisposable
     }
 
     [Fact]
-    public void NothingIsSentAfterAStop()
+    public void AfterAStopNothingIsSentAndTheSensorsAreClosed()
     {
         _h.Start().Receive();
 
@@ -148,5 +156,6 @@ public sealed class ReportTests : IDisposable
         _h.Clock.Advance(TimeSpan.FromSeconds(5));
 
         Assert.False(_h.ReportWaiting);
+        Assert.Equal(1, _h.Sensors.Closes);
     }
 }

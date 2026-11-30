@@ -19,16 +19,16 @@ sealed class Harness : IDisposable
     const int IoTimeoutMs = 5000;
 
     readonly Socket _kiosk = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-    readonly string _config = Path.GetTempFileName();
     Reporter? _reporter;
 
+    public string ConfigPath { get; } = Path.GetTempFileName();
     public FakeSensors Sensors { get; } = new();
     public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 11, 30, 13, 5, 7, 123, TimeSpan.Zero));
     public FakeLog Log { get; } = new();
 
-    public Harness(IPEndPoint? kiosk = null)
+    public Harness()
     {
-        _kiosk.Bind(kiosk ?? new IPEndPoint(IPAddress.Loopback, 0));
+        _kiosk.Bind(new IPEndPoint(IPAddress.Loopback, 0));
         _kiosk.ReceiveTimeout = IoTimeoutMs;
     }
 
@@ -39,8 +39,8 @@ sealed class Harness : IDisposable
 
     public Harness StartWithConfig(string config, string version = "1.0.0")
     {
-        File.WriteAllText(_config, config);
-        return StartWithConfigFile(_config, version);
+        File.WriteAllText(ConfigPath, config);
+        return StartWithConfigFile(ConfigPath, version);
     }
 
     public Harness StartWithConfigFile(string path, string version = "1.0.0")
@@ -49,7 +49,7 @@ sealed class Harness : IDisposable
         {
             ConfigPath = path,
             Version = version,
-            Sensors = Sensors,
+            OpenSensors = Sensors.Open,
             Clock = Clock,
             Log = Log,
         });
@@ -82,7 +82,7 @@ sealed class Harness : IDisposable
     {
         Stop();
         _kiosk.Dispose();
-        File.Delete(_config);
+        File.Delete(ConfigPath);
     }
 }
 
@@ -111,7 +111,23 @@ sealed class FakeSensors : ISensors
 
     public Exception? Failure { get; set; }
 
-    public IReadOnlyDictionary<string, float?> Read() => Failure is null ? Readings : throw Failure;
+    public int Opens { get; private set; }
+    public int Reads { get; private set; }
+    public int Closes { get; private set; }
+
+    public ISensors Open()
+    {
+        Opens++;
+        return this;
+    }
+
+    public IReadOnlyDictionary<string, float?> Read()
+    {
+        Reads++;
+        return Failure is null ? Readings : throw Failure;
+    }
+
+    public void Dispose() => Closes++;
 }
 
 sealed class FakeLog : ILogger

@@ -19,12 +19,11 @@ using var logs = LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine 
 var log = logs.CreateLogger("Reporter");
 try
 {
-    using var sensors = new LibreHardwareMonitorSensors(log);
     using var reporter = Reporter.Start(new ReporterOptions
     {
         ConfigPath = configPath,
         Version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion,
-        Sensors = sensors,
+        OpenSensors = () => new LibreHardwareMonitorSensors(log),
         Clock = TimeProvider.System,
         Log = log,
     });

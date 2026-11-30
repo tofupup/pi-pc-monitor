@@ -1,5 +1,3 @@
-using System.Net;
-
 namespace PcMonitor.Tests;
 
 public sealed class ConfigTests : IDisposable
@@ -19,8 +17,10 @@ public sealed class ConfigTests : IDisposable
     [Fact]
     public void ThePortIsOptionalAndUnknownSettingsAreIgnored()
     {
-        using var h = new Harness(new IPEndPoint(IPAddress.Loopback, 47800));
-        h.StartWithConfig("hostname = \"127.0.0.1\"\ntoken = \"t\"\ncolour = \"red\"\n[future]\nx = 1\n").Receive();
+        // A host that isn't found, because a Kiosk may hold the default port here.
+        _h.StartWithConfig("hostname = \"no-such-host.invalid\"\ntoken = \"t\"\ncolour = \"red\"\n[future]\nx = 1\n");
+
+        Assert.Contains("port 47800", Assert.Single(_h.Log.Warnings));
     }
 
     [Theory]
@@ -41,14 +41,26 @@ public sealed class ConfigTests : IDisposable
     public void AFileThatIsMissingOrNotTomlIsNamed()
     {
         Assert.Contains("no-such.toml", Assert.Throws<ConfigException>(() => _h.StartWithConfigFile("no-such.toml")).Message);
-        Assert.Throws<ConfigException>(() => _h.StartWithConfig("hostname = = \"h\""));
+        Assert.Contains(_h.ConfigPath, Assert.Throws<ConfigException>(() => _h.StartWithConfig("hostname = = \"h\"")).Message);
+    }
+
+    [Fact]
+    public void ABadConfigIsReportedBeforeTheSensorsAreOpened()
+    {
+        Assert.Throws<ConfigException>(() => _h.StartWithConfig(""));
+
+        Assert.Equal(0, _h.Sensors.Opens);
     }
 
     [Fact]
     public void AHostThatIsNotFoundDoesNotStopTheReporter()
     {
         _h.Start(hostname: "no-such-host.invalid");
-        _h.Clock.Advance(TimeSpan.FromSeconds(1));
+        for (var reads = 1; reads <= 3; reads++)
+        {
+            Assert.Equal(reads, _h.Sensors.Reads);
+            _h.Clock.Advance(TimeSpan.FromSeconds(1));
+        }
 
         Assert.Contains("no-such-host.invalid", Assert.Single(_h.Log.Warnings));
     }

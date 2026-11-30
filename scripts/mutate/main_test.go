@@ -101,15 +101,20 @@ func TestAListThatCannotBeReadIsRefused(t *testing.T) {
 
 func TestAFileUsesTheNearestTests(t *testing.T) {
 	dir := repo(t)
-	if err := os.MkdirAll(filepath.Join(dir, "pc/Reporter"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "pc/Pc.slnx"), nil, 0o644); err != nil {
-		t.Fatal(err)
+	for _, file := range []string{"pc/Pc.slnx", "pc/tool/tool.go", "a/net/Net.slnx"} {
+		path := filepath.Join(dir, file)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for file, want := range map[string]suite{
 		"pc/Reporter/Report.cs": {"./pc", true},
+		"pc/tool/x/page.js":     {"./pc/tool", false},
 		"a/web/page.js":         {"./a", false},
+		"a/net/Net.cs":          {"./a/net", true},
 	} {
 		if got, err := suiteOf(dir, file); err != nil || got != want {
 			t.Errorf("%s: got %v, %v; want %v", file, got, err, want)

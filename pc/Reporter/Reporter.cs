@@ -9,7 +9,8 @@ public sealed record ReporterOptions
 {
     public required string ConfigPath { get; init; }
     public required string Version { get; init; }
-    public required ISensors Sensors { get; init; }
+    /// <summary>Called once the config is known to be good, because opening is slow.</summary>
+    public required Func<ISensors> OpenSensors { get; init; }
     public required TimeProvider Clock { get; init; }
     public required ILogger Log { get; init; }
 }
@@ -26,6 +27,7 @@ public sealed class Reporter : IDisposable
 
     readonly ReporterOptions _options;
     readonly Config _config;
+    readonly ISensors _sensors;
     readonly string _runId = RandomNumberGenerator.GetHexString(16, lowercase: true);
     readonly Socket _socket = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
     readonly Lock _turn = new();
@@ -44,6 +46,7 @@ public sealed class Reporter : IDisposable
     {
         _options = options;
         _config = Config.Load(options.ConfigPath);
+        _sensors = options.OpenSensors();
         _timer = options.Clock.CreateTimer(_ => Tick(), null, TimeSpan.Zero, Interval);
     }
 
@@ -80,7 +83,7 @@ public sealed class Reporter : IDisposable
     {
         try
         {
-            var stats = Stats.From(_options.Sensors.Read());
+            var stats = Stats.From(_sensors.Read());
             _readError = null;
             return stats;
         }
@@ -109,7 +112,7 @@ public sealed class Reporter : IDisposable
         catch (SocketException e)
         {
             if (_sendError != e.Message)
-                _options.Log.LogWarning("Can't send to {Host}: {Error}", _config.Hostname, e.Message);
+                _options.Log.LogWarning("Can't send to {Host} port {Port}: {Error}", _config.Hostname, _config.Port, e.Message);
             _sendError = e.Message;
         }
     }
@@ -119,7 +122,7 @@ public sealed class Reporter : IDisposable
             ? first
             : throw new SocketException((int)SocketError.HostNotFound);
 
-    /// <summary>Stops, after any Report being sent.</summary>
+    /// <summary>Stops, after any Report being sent, and closes the sensors.</summary>
     public void Dispose()
     {
         _timer.Dispose();
@@ -127,6 +130,7 @@ public sealed class Reporter : IDisposable
         {
             _stopped = true;
             _socket.Dispose();
+            _sensors.Dispose();
         }
     }
 }
