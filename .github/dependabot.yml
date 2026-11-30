@@ -12,3 +12,7 @@ updates:
     directory: /pc
     schedule:
       interval: weekly
+    ignore:
+      # Kept in step with .NET 10. Drop this when the Reporter moves on.
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
