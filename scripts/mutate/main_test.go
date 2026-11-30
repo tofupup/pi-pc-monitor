@@ -70,6 +70,7 @@ func TestEachMutationGetsItsOwnResult(t *testing.T) {
 		{"brackets that name no test", "=== a/a.go: m [x]\na + b\n---\na * b\n", "a/a.go: m [x]: KILLED by TestAdd\n1 of 1 killed\n", true},
 		{"blank lines after both texts", "=== a/a.go: m\nfunc Add(a, b int) int { return a + b }\n\n\n---\nfunc Add(a, b int) int { return a * b }\n\n\n", "a/a.go: m: KILLED by TestAdd\n1 of 1 killed\n", true},
 		{"blank lines after the old text only", "=== a/a.go: m\nfunc Add(a, b int) int { return a + b }\n\n\n---\nfunc Add(a, b int) int { return a * b }\n", "a/a.go: m: KILLED by TestAdd\n1 of 1 killed\n", true},
+		{"blank lines after the new text only", "=== a/a.go: m\nfunc Add(a, b int) int\n---\nvar b = 9\n\nfunc Add(a, _ int) int\n\n\n", "a/a.go: m: KILLED by TestAdd\n1 of 1 killed\n", true},
 		{"one after another", "=== a/a.go: m\na + b\n---\na * b\n\n=== a/a.go: n\na - b\n---\na * b\n", "a/a.go: m: KILLED by TestAdd\na/a.go: n: SURVIVED\n1 of 2 killed, 1 survived\n", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
