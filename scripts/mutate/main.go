@@ -1,21 +1,23 @@
 // Command mutate breaks the code on purpose, one mutation at a time, in a
 // throwaway copy of the working tree, and says whether the tests notice.
 //
-//	go run ./scripts/mutate FILE
+//	go run ./scripts/mutate FILE...
 //
-// FILE holds mutations. Each replaces text that appears exactly once in a file:
+// Each FILE holds mutations. A mutation names the test that claims the behaviour
+// it breaks, and replaces text that appears exactly once in a file:
 //
-//	=== kiosk/service.go: Blank a second late
+//	=== kiosk/service.go: Blank a second late [TestScreenGoesBlank10SecondsAfterTheLastValidReport]
 //	10 * time.Second
 //	---
 //	11 * time.Second
 //
-// Leave out the new text to delete the old.
+// Leave out the new text to delete the old. Blank lines at the end of either are
+// ignored. Without a test's name, any test may kill it.
 //
 // Each one runs the tests of the Go package or .NET solution nearest above its
-// file, and is KILLED
-// (a test failed), SURVIVED, NOT APPLIED or a BUILD FAILURE. Only KILLED is a
-// success. It exits 1 unless all of them are.
+// file, and is KILLED (the test failed), KILLED ELSEWHERE (only others did),
+// SURVIVED, NOT APPLIED or a BUILD FAILURE. Only KILLED is a success. It exits 1
+// unless all of them are, and ends with one tally for all the files.
 package main
 
 import (
@@ -31,11 +33,11 @@ import (
 )
 
 func main() {
-	if len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: go run ./scripts/mutate FILE")
+	if len(os.Args) < 2 {
+		fmt.Fprintln(os.Stderr, "usage: go run ./scripts/mutate FILE...")
 		os.Exit(2)
 	}
-	ok, err := mutate(".", os.Args[1], os.Stdout)
+	ok, err := mutate(".", os.Args[1:], os.Stdout)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
@@ -45,18 +47,34 @@ func main() {
 	}
 }
 
-type mutation struct{ file, name, before, after string }
+// mutation is one to try. test is the test that should kill it, or "" for any.
+type mutation struct{ file, name, test, before, after string }
 
-// mutate runs the mutations listed in list against the tree that holds dir, and
+// outcome is how a mutation ended.
+type outcome string
+
+const (
+	killed          outcome = "KILLED"
+	killedElsewhere outcome = "KILLED ELSEWHERE"
+	survived        outcome = "SURVIVED"
+	notApplied      outcome = "NOT APPLIED"
+	buildFailure    outcome = "BUILD FAILURE"
+)
+
+// mutate runs the mutations in lists against the tree that holds dir, and
 // says whether all were killed.
-func mutate(dir, list string, out io.Writer) (bool, error) {
-	raw, err := os.ReadFile(list)
-	if err != nil {
-		return false, err
-	}
-	mutations, err := parse(string(raw))
-	if err != nil {
-		return false, fmt.Errorf("%s: %w", list, err)
+func mutate(dir string, lists []string, out io.Writer) (bool, error) {
+	var mutations []mutation
+	for _, list := range lists {
+		raw, err := os.ReadFile(list)
+		if err != nil {
+			return false, err
+		}
+		listed, err := parse(string(raw))
+		if err != nil {
+			return false, fmt.Errorf("%s: %w", list, err)
+		}
+		mutations = append(mutations, listed...)
 	}
 	copied, err := copyTree(dir)
 	if err != nil {
@@ -80,20 +98,27 @@ func mutate(dir, list string, out io.Writer) (bool, error) {
 		}
 	}
 
-	killed := 0
+	tally := map[outcome]int{}
 	for _, m := range mutations {
-		result, err := try(copied, m)
+		result, detail, err := try(copied, m)
 		if err != nil {
 			return false, err
 		}
-		if strings.HasPrefix(result, "KILLED") {
-			killed++
-		}
-		fmt.Fprintf(out, "%s: %s: %s\n", m.file, m.name, result)
+		tally[result]++
+		fmt.Fprintf(out, "%s: %s: %s%s\n", m.file, m.name, result, detail)
 	}
-	fmt.Fprintf(out, "%d of %d killed\n", killed, len(mutations))
-	return killed == len(mutations), nil
+	fmt.Fprintf(out, "%d of %d killed", tally[killed], len(mutations))
+	for _, o := range []outcome{killedElsewhere, survived, notApplied, buildFailure} {
+		if tally[o] > 0 {
+			fmt.Fprintf(out, ", %d %s", tally[o], strings.ToLower(string(o)))
+		}
+	}
+	fmt.Fprintln(out)
+	return tally[killed] == len(mutations), nil
 }
+
+// claimant is the name of a test at the end of a mutation's.
+var claimant = regexp.MustCompile(` \[(\w+)\]$`)
 
 func parse(list string) ([]mutation, error) {
 	var all []mutation
@@ -104,13 +129,18 @@ func parse(list string) ([]mutation, error) {
 		head, body, _ := strings.Cut(block, "\n")
 		file, name, named := strings.Cut(head, ": ")
 		before, after, split := strings.Cut(body+"\n", "\n---\n")
+		before, after = strings.TrimRight(before, "\n"), strings.TrimRight(after, "\n")
 		if !named || !split || before == "" {
 			return nil, fmt.Errorf("%q isn't \"file: name\", then the old text, \"---\" and the new text", head)
 		}
 		if !filepath.IsLocal(file) {
 			return nil, fmt.Errorf("%q is outside the repo", file)
 		}
-		all = append(all, mutation{file, name, before, strings.TrimRight(after, "\n")})
+		test := ""
+		if found := claimant.FindStringSubmatch(name); found != nil {
+			test, name = found[1], strings.TrimSuffix(name, found[0])
+		}
+		all = append(all, mutation{file, name, test, before, after})
 	}
 	if len(all) == 0 {
 		return nil, errors.New("no mutations")
@@ -216,32 +246,38 @@ func command(dir, name string, args ...string) (string, error) {
 	return string(o), err
 }
 
-// try applies m, runs the tests, and puts the file back.
-func try(root string, m mutation) (string, error) {
+// try applies m, runs the tests, and puts the file back. The detail follows the
+// outcome in what's printed.
+func try(root string, m mutation) (result outcome, detail string, err error) {
 	path := filepath.Join(root, m.file)
 	original, err := os.ReadFile(path)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if n := strings.Count(string(original), m.before); n != 1 {
-		return fmt.Sprintf("NOT APPLIED: the old text appears %d times", n), nil
+		return notApplied, fmt.Sprintf(": the old text appears %d times", n), nil
 	}
 	mutated := strings.Replace(string(original), m.before, m.after, 1)
 	if err := os.WriteFile(path, []byte(mutated), 0o644); err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer os.WriteFile(path, original, 0o644)
 
 	tests, err := suiteOf(root, m.file)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if o, err := tests.build(root); err != nil {
-		return "BUILD FAILURE:\n" + o, nil
+		return buildFailure, ":\n" + o, nil
 	}
 	o, err := tests.test(root)
 	if err == nil {
-		return "SURVIVED", nil
+		return survived, "", nil
 	}
-	return strings.TrimSpace("KILLED by " + strings.Join(tests.failures(o), " ")), nil
+	names := tests.failures(o)
+	by := strings.TrimRight(" by "+strings.Join(names, " "), " ")
+	if m.test != "" && !slices.Contains(names, m.test) {
+		return killedElsewhere, ", not by " + m.test + ":" + by, nil
+	}
+	return killed, by, nil
 }

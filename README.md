@@ -44,6 +44,12 @@ To see "—" for every Stat, then the smaller text that many Drives get:
 go run ./kiosk/cmd/fake-reporter valid:5 all-null:10 many-drives:10
 ```
 
+Save what the Screen shows as a PNG, here with every temperature red:
+
+```sh
+go run ./scripts/screenshot /tmp/hot.png hot
+```
+
 To see the PC's real values, build the Reporter as one file:
 
 ```sh
