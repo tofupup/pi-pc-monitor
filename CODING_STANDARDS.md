@@ -2,5 +2,7 @@
 
 Read during review.
 
-- **Every test goes red.** For each new or changed test, break the behaviour it
-  names in a throwaway copy and run it. A test that stays green is a finding.
+- **Every test goes red.** List a mutation that breaks the behaviour each new or
+  changed test names, and run `go run ./scripts/mutate FILE` (its header gives
+  the format). Run it again after the last edit. Anything but KILLED by that test
+  is a finding.

@@ -14,6 +14,10 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 The repo is `tofupup/pi-pc-monitor`. The local working copy may not be a git clone, so pass `-R tofupup/pi-pc-monitor` to every `gh issue`/`gh pr`/`gh label` command, and use `repos/tofupup/pi-pc-monitor/...` for `gh api` paths.
 
+## Review findings left open
+
+Comment each one on the open ticket that will own the fix: what was seen, how to reproduce it, and where the code is. Create a ticket if none fits. Done when every open finding has a link.
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
