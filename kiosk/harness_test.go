@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -27,13 +28,15 @@ const exampleToken = "example-token"
 // harness is a running Kiosk service with its outer edges in reach: a UDP
 // socket to send Reports from, its HTTP address, and the fakes it was given.
 type harness struct {
-	t      *testing.T
-	url    string
-	clock  *fakeClock
-	screen *fakeScreen
-	udp    net.Conn
-	drops  dropLog
-	seq    int
+	t          *testing.T
+	url        string
+	clock      *fakeClock
+	screen     *fakeScreen
+	udp        net.Conn
+	drops      dropLog
+	log        *configLog
+	configPath string
+	seq        int
 }
 
 func startKiosk(t *testing.T) *harness {
@@ -48,13 +51,13 @@ func startKioskWithConfig(t *testing.T, config string, port int) *harness {
 	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	h := &harness{t: t, clock: newFakeClock(), screen: &fakeScreen{}, drops: make(dropLog, 100)}
+	h := &harness{t: t, configPath: path, clock: newFakeClock(), screen: &fakeScreen{}, drops: make(dropLog, 100), log: &configLog{}}
 	svc, err := kiosk.Start(kiosk.Options{
 		ConfigPath: path,
 		DataDir:    t.TempDir(),
 		Clock:      h.clock,
 		Screen:     h.screen,
-		Log:        slog.New(slog.NewJSONHandler(h.drops, nil)),
+		Log:        slog.New(slog.NewJSONHandler(io.MultiWriter(h.drops, h.log), nil)),
 	})
 	if err != nil {
 		t.Fatalf("starting the Kiosk: %v", err)
@@ -149,6 +152,43 @@ func (h *harness) expectDropped(reason string) {
 		}
 	case <-time.After(ioTimeout):
 		h.t.Fatalf("no drop was logged; want %q", reason)
+	}
+}
+
+// configLog keeps the warnings the Kiosk logs about its config, all logged
+// before it has started.
+type configLog struct{ warnings []configWarning }
+
+type configWarning struct{ File, Key, Problem string }
+
+func (l *configLog) Write(line []byte) (int, error) {
+	var r struct {
+		Level, Msg string
+		configWarning
+	}
+	if err := json.Unmarshal(line, &r); err != nil {
+		return 0, err
+	}
+	if r.Msg == "Config warning" && r.Level == "WARN" {
+		l.warnings = append(l.warnings, r.configWarning)
+	}
+	return len(line), nil
+}
+
+// expectConfigWarning checks what the Kiosk warned of next.
+func (h *harness) expectConfigWarning(key, problem string) {
+	h.t.Helper()
+	want := configWarning{h.configPath, key, problem}
+	if len(h.log.warnings) == 0 || h.log.warnings[0] != want {
+		h.t.Fatalf("config warnings: %q; want %q first", h.log.warnings, want)
+	}
+	h.log.warnings = h.log.warnings[1:]
+}
+
+func (h *harness) expectNoConfigWarnings() {
+	h.t.Helper()
+	if len(h.log.warnings) > 0 {
+		h.t.Fatalf("config warnings: %q; want none", h.log.warnings)
 	}
 }
 

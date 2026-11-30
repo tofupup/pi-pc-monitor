@@ -52,7 +52,7 @@ h2 { font-size: 28px; font-weight: 600; line-height: 36px; }
 
 section p { font-size: 23px; line-height: 32px; white-space: nowrap; }
 
-b { color: #f2f3f5; font-weight: 600; }
+b { color: var(--cue, #f2f3f5); font-weight: 600; }
 
 svg { flex: 0 1 302px; width: 100%; }
 
@@ -60,13 +60,17 @@ path { fill: none; stroke-width: 18; stroke-linecap: round; }
 
 .track { stroke: #17191d; }
 
-.fill { stroke: #5cc8ff; }
+.fill { stroke: var(--cue, #5cc8ff); }
 
 text { text-anchor: middle; }
 
-.number { fill: #f2f3f5; font-size: 88px; font-weight: 700; letter-spacing: -.02em; }
+.number { fill: var(--cue, #f2f3f5); font-size: 88px; font-weight: 700; letter-spacing: -.02em; }
 
 .unit { fill: #8a8f98; font-size: 26px; }
+
+/* Colour Cues, on a temperature's number and its arc. */
+[data-cue="warm"] { --cue: #ffb020; }
+[data-cue="hot"] { --cue: #ff4d4d; }
 
 footer {
   border-top: 1px solid #1c1e22;
