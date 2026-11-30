@@ -1,0 +1,30 @@
+* { box-sizing: border-box; margin: 0; }
+
+html { background: #000; }
+
+body {
+  width: 1024px;
+  height: 600px;
+  overflow: hidden;
+  background: #000;
+  color: #f2f3f5;
+  font-family: system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  cursor: none;
+}
+
+#dashboard {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-items: center;
+  height: 100%;
+  text-align: center;
+}
+
+#dashboard[hidden] { display: none; }
+
+h2 { color: #8a8f98; font-size: 32px; font-weight: 600; }
+
+p { font-size: 116px; font-weight: 700; line-height: 1.2; white-space: nowrap; }
+
+small { color: #8a8f98; font-size: 40px; font-weight: 400; }

@@ -1,0 +1,115 @@
+package kiosk
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"sync"
+)
+
+// screenState is what the Screen is showing.
+type screenState string
+
+const (
+	screenBlank     screenState = "blank"
+	screenDashboard screenState = "dashboard"
+)
+
+func (s screenState) lit() bool { return s != screenBlank }
+
+// pageState is everything the page draws. It's always sent whole.
+type pageState struct {
+	Screen    screenState `json:"screen"`
+	Dashboard *dashboard  `json:"dashboard,omitempty"`
+}
+
+// dashboard holds the numbers as shown. A null is drawn as "—".
+type dashboard struct {
+	CPUTempC    *int `json:"cpu_temp_c"`
+	GPUTempC    *int `json:"gpu_temp_c"`
+	LiquidTempC *int `json:"liquid_temp_c"`
+}
+
+// pages pushes page state to every open page over Server-Sent Events.
+type pages struct {
+	mu   sync.Mutex
+	last []byte
+	lit  bool
+	open map[chan []byte]struct{}
+}
+
+func (p *pages) publish(state pageState) {
+	b, err := json.Marshal(state)
+	if err != nil {
+		panic(err) // pageState always encodes
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.last = b
+	p.lit = state.Screen.lit()
+	p.pushAll()
+}
+
+// repeat pushes the current state again, unless the Screen is Blank.
+func (p *pages) repeat() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.lit {
+		p.pushAll()
+	}
+}
+
+func (p *pages) pushAll() {
+	for c := range p.open {
+		push(c, p.last)
+	}
+}
+
+// push never waits for a slow page: it loses its oldest unread state instead.
+func push(c chan []byte, b []byte) {
+	for {
+		select {
+		case c <- b:
+			return
+		default:
+		}
+		select {
+		case <-c:
+		default:
+		}
+	}
+}
+
+func (p *pages) serve(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-store")
+
+	c := make(chan []byte, 16)
+	p.mu.Lock()
+	if p.open == nil {
+		p.open = map[chan []byte]struct{}{}
+	}
+	p.open[c] = struct{}{}
+	push(c, p.last)
+	p.mu.Unlock()
+	defer func() {
+		p.mu.Lock()
+		delete(p.open, c)
+		p.mu.Unlock()
+	}()
+
+	flush := http.NewResponseController(w)
+	for {
+		select {
+		case b := <-c:
+			if _, err := fmt.Fprintf(w, "data: %s\n\n", b); err != nil {
+				return
+			}
+			if flush.Flush() != nil {
+				return
+			}
+		case <-r.Context().Done():
+			return
+		}
+	}
+}

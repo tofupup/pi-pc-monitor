@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "token": "example-token",
+  "run_id": "9f2c4e7a1b3d5f60",
+  "seq": 1,
+  "sent_at": "2026-11-30T13:05:07.123Z",
+  "reporter_version": "1.0.0",
+  "stats": {
+    "cpu_temp_c": null,
+    "cpu_load_pct": null,
+    "cpu_power_w": null,
+    "gpu_temp_c": null,
+    "gpu_hotspot_temp_c": null,
+    "gpu_load_pct": null,
+    "gpu_power_w": null,
+    "gpu_fan_rpm": null,
+    "liquid_temp_c": null,
+    "pump_rpm": null,
+    "radiator_fan_rpm": null,
+    "case_fan_rear_rpm": null,
+    "case_fan_top_rpm": null,
+    "case_fan_bottom_rpm": null,
+    "ram_used_gb": null,
+    "ram_temp_c": null,
+    "vrm_temp_c": null,
+    "drives": [
+      {
+        "label": "C: Smsng 9100",
+        "temp_c": null
+      }
+    ]
+  },
+  "alerts": []
+}
