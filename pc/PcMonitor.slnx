@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Reporter/Reporter.csproj" />
+  <Project Path="Reporter.Tests/Reporter.Tests.csproj" />
+</Solution>

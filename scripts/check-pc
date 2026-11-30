@@ -1,0 +1,14 @@
+#!/bin/sh
+# Everything CI checks about the PC's programs. CI runs it on Windows.
+set -eu
+cd "$(dirname "$0")/../pc"
+
+dotnet format --verify-no-changes
+dotnet test
+rm -rf ../publish
+dotnet publish Reporter -r win-x64 -o ../publish
+if [ "$(ls ../publish)" != pcmon-reporter.exe ]; then
+	echo "The Reporter isn't a single file:" >&2
+	ls ../publish >&2
+	exit 1
+fi

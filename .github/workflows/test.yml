@@ -16,3 +16,15 @@ jobs:
           go-version-file: go.mod
       - name: Check
         run: scripts/check
+
+  # The alert tests will need real NTFS.
+  pc:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: pc/global.json
+      - name: Check
+        shell: bash
+        run: scripts/check-pc

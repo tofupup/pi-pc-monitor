@@ -1,6 +1,11 @@
 [tools]
+dotnet = "10.0.404"
 go = "1.27.4"
 
 [tasks.check]
-description = "Everything CI checks"
+description = "Everything CI checks, except the PC's programs"
 run = "scripts/check"
+
+[tasks.check-pc]
+description = "Everything CI checks about the PC's programs"
+run = "scripts/check-pc"
