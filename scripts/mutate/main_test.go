@@ -67,7 +67,8 @@ func TestEachMutationGetsItsOwnResult(t *testing.T) {
 		{"by the test it names", "=== a/a.go: m [TestAdd]\na + b\n---\na * b\n", "a/a.go: m: KILLED by TestAdd\n1 of 1 killed\n", true},
 		{"only by another test", "=== a/a.go: m [TestOther]\na + b\n---\na * b\n", "a/a.go: m: KILLED ELSEWHERE, not by TestOther: by TestAdd\n0 of 1 killed, 1 killed elsewhere\n", false},
 		{"by one test whose name starts another's", "=== a/a.go: m [TestAd]\na + b\n---\na * b\n", "a/a.go: m: KILLED ELSEWHERE", false},
-		{"brackets that name no test", "=== a/a.go: m [x]\na + b\n---\na * b\n", "a/a.go: m [x]: KILLED by TestAdd\n1 of 1 killed\n", true},
+		{"not by a .NET-style name", "=== a/a.go: m [Adds]\na + b\n---\na * b\n", "a/a.go: m: KILLED ELSEWHERE, not by Adds: by TestAdd\n", false},
+		{"brackets that name no test", "=== a/a.go: m [x y]\na + b\n---\na * b\n", "a/a.go: m [x y]: KILLED by TestAdd\n1 of 1 killed\n", true},
 		{"blank lines after both texts", "=== a/a.go: m\nfunc Add(a, b int) int { return a + b }\n\n\n---\nfunc Add(a, b int) int { return a * b }\n\n\n", "a/a.go: m: KILLED by TestAdd\n1 of 1 killed\n", true},
 		{"blank lines after the old text only", "=== a/a.go: m\nfunc Add(a, b int) int { return a + b }\n\n\n---\nfunc Add(a, b int) int { return a * b }\n", "a/a.go: m: KILLED by TestAdd\n1 of 1 killed\n", true},
 		{"blank lines after the new text only", "=== a/a.go: m\nfunc Add(a, b int) int\n---\nvar b = 9\n\nfunc Add(a, _ int) int\n\n\n", "a/a.go: m: KILLED by TestAdd\n1 of 1 killed\n", true},
@@ -122,5 +123,41 @@ func TestAListThatCannotBeReadIsRefused(t *testing.T) {
 		if _, _, err := run(t, dir, c.list); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%q: error %v; want %q", c.list, err, c.want)
 		}
+	}
+}
+
+func TestAFileUsesTheNearestTests(t *testing.T) {
+	dir := repo(t)
+	for _, file := range []string{"pc/Pc.slnx", "pc/tool/tool.go", "a/net/Net.slnx"} {
+		path := filepath.Join(dir, file)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for file, want := range map[string]suite{
+		"pc/Reporter/Report.cs": {"./pc", true},
+		"pc/tool/x/page.js":     {"./pc/tool", false},
+		"a/web/page.js":         {"./a", false},
+		"a/net/Net.cs":          {"./a/net", true},
+	} {
+		if got, err := suiteOf(dir, file); err != nil || got != want {
+			t.Errorf("%s: got %v, %v; want %v", file, got, err, want)
+		}
+	}
+	if _, err := suiteOf(dir, "docs/x.md"); err == nil {
+		t.Error("a file with no tests above it was accepted")
+	}
+}
+
+func TestDotnetFailuresAreNamedOnce(t *testing.T) {
+	out := "failed PcMonitor.Tests.ReportTests.Plain (12ms)\n" +
+		"failed PcMonitor.Tests.ReportTests.Cases(sensor: \"/ram (x)\", stat: \"s\") (1s 200ms)\n" +
+		"failed PcMonitor.Tests.ReportTests.Cases(sensor: \"b\", stat: \"s\") (3ms)\n" +
+		"  failed: 3\n"
+	if got := (suite{dotnet: true}).failures(out); strings.Join(got, " ") != "Plain Cases" {
+		t.Errorf("got %q", got)
 	}
 }

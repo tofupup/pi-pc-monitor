@@ -14,10 +14,10 @@
 // Leave out the new text to delete the old. Blank lines at the end of either are
 // ignored. Without a test's name, any test may kill it.
 //
-// Each one runs the tests of the package nearest above its file, and is KILLED
-// (the test failed), KILLED ELSEWHERE (only others did), SURVIVED, NOT APPLIED or
-// a BUILD FAILURE. Only KILLED is a success. It exits 1 unless all of them are,
-// and ends with one tally for all the files.
+// Each one runs the tests of the Go package or .NET solution nearest above its
+// file, and is KILLED (the test failed), KILLED ELSEWHERE (only others did),
+// SURVIVED, NOT APPLIED or a BUILD FAILURE. Only KILLED is a success. It exits 1
+// unless all of them are, and ends with one tally for all the files.
 package main
 
 import (
@@ -83,18 +83,18 @@ func mutate(dir string, lists []string, out io.Writer) (bool, error) {
 	defer os.RemoveAll(copied)
 
 	// A test that's already red would kill everything.
-	var checked []string
+	var checked []suite
 	for _, m := range mutations {
-		pkg, err := packageOf(copied, m.file)
+		s, err := suiteOf(copied, m.file)
 		if err != nil {
 			return false, err
 		}
-		if slices.Contains(checked, pkg) {
+		if slices.Contains(checked, s) {
 			continue
 		}
-		checked = append(checked, pkg)
-		if o, err := goTest(copied, pkg); err != nil {
-			return false, fmt.Errorf("the tests of %s fail before any mutation:\n%s", pkg, o)
+		checked = append(checked, s)
+		if o, err := s.test(copied); err != nil {
+			return false, fmt.Errorf("the tests of %s fail before any mutation:\n%s", s.dir, o)
 		}
 	}
 
@@ -118,7 +118,7 @@ func mutate(dir string, lists []string, out io.Writer) (bool, error) {
 }
 
 // claimant is the name of a test at the end of a mutation's.
-var claimant = regexp.MustCompile(` \[(Test\w+)\]$`)
+var claimant = regexp.MustCompile(` \[(\w+)\]$`)
 
 func parse(list string) ([]mutation, error) {
 	var all []mutation
@@ -182,16 +182,68 @@ func copyTree(dir string) (string, error) {
 	return to, nil
 }
 
-// packageOf is the nearest directory above file that holds Go files.
-func packageOf(root, file string) (string, error) {
+// suite is the tests that cover a file: a Go package's or a .NET solution's.
+type suite struct {
+	dir    string
+	dotnet bool
+}
+
+// suiteOf is the suite in the nearest directory above file that has one.
+func suiteOf(root, file string) (suite, error) {
 	for d := filepath.Dir(file); ; d = filepath.Dir(d) {
+		dir := "./" + filepath.ToSlash(d)
+		if found, _ := filepath.Glob(filepath.Join(root, d, "*.slnx")); len(found) > 0 {
+			return suite{dir, true}, nil
+		}
 		if found, _ := filepath.Glob(filepath.Join(root, d, "*.go")); len(found) > 0 {
-			return "./" + filepath.ToSlash(d), nil
+			return suite{dir, false}, nil
 		}
 		if d == "." {
-			return "", fmt.Errorf("%s is in no Go package", file)
+			return suite{}, fmt.Errorf("%s is in no Go package or .NET solution", file)
 		}
 	}
+}
+
+// build runs no tests, so it only fails if something doesn't build.
+func (s suite) build(root string) (string, error) {
+	if s.dotnet {
+		return command(filepath.Join(root, s.dir), "dotnet", "build")
+	}
+	return s.test(root, "-run", "^$")
+}
+
+func (s suite) test(root string, flags ...string) (string, error) {
+	if s.dotnet {
+		return command(filepath.Join(root, s.dir), "dotnet", append([]string{"test", "--no-ansi"}, flags...)...)
+	}
+	return command(root, "go", append(append([]string{"test", "-count=1", "-timeout=3m"}, flags...), s.dir)...)
+}
+
+var (
+	goFailure     = regexp.MustCompile(`(?m)^--- FAIL: (\S+)`)
+	dotnetFailure = regexp.MustCompile(`(?m)^failed [\w.]*?(\w+)(?:\(.*\))? \(`)
+)
+
+// failures names the tests that failed, once each.
+func (s suite) failures(output string) []string {
+	pattern := goFailure
+	if s.dotnet {
+		pattern = dotnetFailure
+	}
+	var names []string
+	for _, f := range pattern.FindAllStringSubmatch(output, -1) {
+		if !slices.Contains(names, f[1]) {
+			names = append(names, f[1])
+		}
+	}
+	return names
+}
+
+func command(dir, name string, args ...string) (string, error) {
+	cmd := exec.Command(name, args...)
+	cmd.Dir = dir
+	o, err := cmd.CombinedOutput()
+	return string(o), err
 }
 
 // try applies m, runs the tests, and puts the file back. The detail follows the
@@ -211,32 +263,21 @@ func try(root string, m mutation) (result outcome, detail string, err error) {
 	}
 	defer os.WriteFile(path, original, 0o644)
 
-	pkg, err := packageOf(root, m.file)
+	tests, err := suiteOf(root, m.file)
 	if err != nil {
 		return "", "", err
 	}
-	// Runs no tests, so it only fails if something doesn't build.
-	if o, err := goTest(root, pkg, "-run", "^$"); err != nil {
+	if o, err := tests.build(root); err != nil {
 		return buildFailure, ":\n" + o, nil
 	}
-	o, err := goTest(root, pkg)
+	o, err := tests.test(root)
 	if err == nil {
 		return survived, "", nil
 	}
-	var names []string
-	for _, f := range regexp.MustCompile(`(?m)^--- FAIL: (\S+)`).FindAllStringSubmatch(o, -1) {
-		names = append(names, f[1])
-	}
+	names := tests.failures(o)
 	by := strings.TrimRight(" by "+strings.Join(names, " "), " ")
 	if m.test != "" && !slices.Contains(names, m.test) {
 		return killedElsewhere, ", not by " + m.test + ":" + by, nil
 	}
 	return killed, by, nil
-}
-
-func goTest(root, pkg string, flags ...string) (string, error) {
-	cmd := exec.Command("go", append(append([]string{"test", "-count=1", "-timeout=3m"}, flags...), pkg)...)
-	cmd.Dir = root
-	o, err := cmd.CombinedOutput()
-	return string(o), err
 }

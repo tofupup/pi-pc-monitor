@@ -1,0 +1,2 @@
+# Windows CI runs these in bash, which rejects CRLF.
+scripts/check* text eol=lf
