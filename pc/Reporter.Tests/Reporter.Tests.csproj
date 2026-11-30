@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>PcMonitor.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.1" />
+    <PackageReference Include="xunit.v3" Version="4.0.3" />
+    <ProjectReference Include="../Reporter/Reporter.csproj" />
+    <Content Include="../../examples/reports/*.json" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

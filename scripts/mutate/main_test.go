@@ -98,3 +98,34 @@ func TestAListThatCannotBeReadIsRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestAFileUsesTheNearestTests(t *testing.T) {
+	dir := repo(t)
+	if err := os.MkdirAll(filepath.Join(dir, "pc/Reporter"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "pc/Pc.slnx"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[string]suite{
+		"pc/Reporter/Report.cs": {"./pc", true},
+		"a/web/page.js":         {"./a", false},
+	} {
+		if got, err := suiteOf(dir, file); err != nil || got != want {
+			t.Errorf("%s: got %v, %v; want %v", file, got, err, want)
+		}
+	}
+	if _, err := suiteOf(dir, "docs/x.md"); err == nil {
+		t.Error("a file with no tests above it was accepted")
+	}
+}
+
+func TestDotnetFailuresAreNamedOnce(t *testing.T) {
+	out := "failed PcMonitor.Tests.ReportTests.Plain (12ms)\n" +
+		"failed PcMonitor.Tests.ReportTests.Cases(sensor: \"/ram (x)\", stat: \"s\") (1s 200ms)\n" +
+		"failed PcMonitor.Tests.ReportTests.Cases(sensor: \"b\", stat: \"s\") (3ms)\n" +
+		"  failed: 3\n"
+	if got := (suite{dotnet: true}).failures(out); strings.Join(got, " ") != "Plain Cases" {
+		t.Errorf("got %q", got)
+	}
+}

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Everything CI checks.
+# Everything CI checks, except the PC's programs (check-pc).
 set -eu
 cd "$(dirname "$0")/.."
 

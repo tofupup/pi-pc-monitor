@@ -1,3 +1,6 @@
 .ssh/
 CLAUDE.local.md
 .mise/
+bin/
+obj/
+/publish/
