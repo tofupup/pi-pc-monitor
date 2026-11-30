@@ -34,7 +34,7 @@ type Screen interface {
 // Options are the service's outer edges.
 type Options struct {
 	ConfigPath string
-	DataDir    string // where the Kiosk keeps its data between runs
+	DataDir    string // for data kept between runs; nothing is yet
 	HTTPPort   int    // on 127.0.0.1; 0 picks a free one
 	Clock      Clock
 	Screen     Screen
@@ -47,7 +47,7 @@ type Service struct {
 	screen Screen
 	token  string
 	udp    net.PacketConn
-	web    net.Listener
+	page   net.Listener
 	server *http.Server
 	cancel context.CancelFunc
 
@@ -57,7 +57,7 @@ type Service struct {
 	running sync.WaitGroup
 
 	pages pages
-	lit   bool // only touched by receive
+	shown pageState // only touched by Start, then by receive
 }
 
 // Start reads the config, opens the Report port and the page's server, and
@@ -85,12 +85,13 @@ func Start(o Options) (*Service, error) {
 		screen: o.Screen,
 		token:  cfg.Token,
 		udp:    udp,
-		web:    listener,
+		page:   listener,
 		cancel: cancel,
 		done:   make(chan struct{}),
 	}
-	s.pages.publish(pageState{Screen: "blank"})
-	s.tell("blank", s.screen.Blank)
+	s.shown = pageState{Screen: screenBlank}
+	s.power(screenBlank)
+	s.pages.publish(s.shown)
 
 	mux := http.NewServeMux()
 	mux.Handle("GET /", http.FileServerFS(web.Files))
@@ -105,14 +106,7 @@ func Start(o Options) (*Service, error) {
 	go func() {
 		defer s.running.Done()
 		defer stopTicks()
-		for {
-			select {
-			case <-ticks:
-				s.pages.repeat()
-			case <-s.done:
-				return
-			}
-		}
+		s.repeat(ticks)
 	}()
 	go func() {
 		defer s.running.Done()
@@ -121,7 +115,7 @@ func Start(o Options) (*Service, error) {
 	go func() {
 		defer s.running.Done()
 		if err := s.server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
-			s.fail(fmt.Errorf("serving the page: %w", err))
+			s.shutdown(fmt.Errorf("serving the page: %w", err))
 		}
 	}()
 	s.log.Info("Kiosk started", "report_port", cfg.Port, "page", s.URL())
@@ -129,7 +123,7 @@ func Start(o Options) (*Service, error) {
 }
 
 // URL is where this machine opens the page.
-func (s *Service) URL() string { return "http://" + s.web.Addr().String() }
+func (s *Service) URL() string { return "http://" + s.page.Addr().String() }
 
 // Wait blocks until the service stops, and says why if it failed.
 func (s *Service) Wait() error {
@@ -140,11 +134,12 @@ func (s *Service) Wait() error {
 
 // Close stops the service.
 func (s *Service) Close() {
-	s.fail(nil)
+	s.shutdown(nil)
 	s.running.Wait()
 }
 
-func (s *Service) fail(err error) {
+// shutdown stops everything. err is nil for a normal stop.
+func (s *Service) shutdown(err error) {
 	s.stop.Do(func() {
 		s.err = err
 		close(s.done)
@@ -163,7 +158,7 @@ func (s *Service) receive() {
 			select {
 			case <-s.done:
 			default:
-				s.fail(fmt.Errorf("receiving Reports: %w", err))
+				s.shutdown(fmt.Errorf("receiving Reports: %w", err))
 			}
 			return
 		}
@@ -171,17 +166,39 @@ func (s *Service) receive() {
 		if !ok {
 			continue
 		}
-		s.pages.publish(pageState{Screen: "dashboard", Dashboard: r.dashboard()})
-		if !s.lit {
-			s.lit = true
-			s.tell("wake", s.screen.Wake)
+		s.show(pageState{Screen: screenDashboard, Dashboard: r.dashboard()})
+	}
+}
+
+// repeat pushes the current state again on every tick.
+func (s *Service) repeat(ticks <-chan time.Time) {
+	for {
+		select {
+		case <-ticks:
+			s.pages.repeat()
+		case <-s.done:
+			return
 		}
 	}
 }
 
-func (s *Service) tell(what string, call func() error) {
-	s.log.Info("Screen", "to", what)
+// show is the one way the Screen's state changes: the physical Screen first, if
+// it must blank or wake, then the page.
+func (s *Service) show(state pageState) {
+	if state.Screen.lit() != s.shown.Screen.lit() {
+		s.power(state.Screen)
+	}
+	s.shown = state
+	s.pages.publish(state)
+}
+
+func (s *Service) power(to screenState) {
+	call := s.screen.Blank
+	if to.lit() {
+		call = s.screen.Wake
+	}
+	s.log.Info("Screen", "to", to)
 	if err := call(); err != nil {
-		s.log.Error("Screen", "to", what, "error", err)
+		s.log.Error("Screen", "to", to, "error", err)
 	}
 }

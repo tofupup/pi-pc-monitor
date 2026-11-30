@@ -189,17 +189,23 @@ func (c *fakeClock) Ticker(d time.Duration) (<-chan time.Time, func()) {
 }
 
 // advance moves time on, handing every due tick to whoever waits for it.
-func (c *fakeClock) advance(d time.Duration) {
+func (c *fakeClock) advance(t *testing.T, d time.Duration) {
+	t.Helper()
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if len(c.tickers) == 0 {
+		t.Fatal("nothing is waiting on the fake clock")
+	}
 	c.now = c.now.Add(d)
-	for _, t := range c.tickers {
-		for !t.next.After(c.now) {
+	for _, tk := range c.tickers {
+		for !tk.next.After(c.now) {
 			select {
-			case t.c <- t.next:
-			case <-t.stop:
+			case tk.c <- tk.next:
+			case <-tk.stop:
+			case <-time.After(ioTimeout):
+				t.Fatal("a tick of the fake clock was never taken")
 			}
-			t.next = t.next.Add(t.every)
+			tk.next = tk.next.Add(tk.every)
 		}
 	}
 }

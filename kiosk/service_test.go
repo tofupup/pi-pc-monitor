@@ -141,7 +141,14 @@ func TestStateIsPushedAgainEverySecondWhileTheScreenIsLit(t *testing.T) {
 	page.expect(validState)
 
 	for range 3 {
-		h.clock.advance(time.Second)
+		// Nothing is due yet, so the next push is this Report's.
+		h.clock.advance(t, 999*time.Millisecond)
+		h.send(example(t, "all-null"))
+		page.expect(allNullState)
+
+		h.clock.advance(t, time.Millisecond)
+		page.expect(allNullState)
+		h.send(example(t, "valid"))
 		page.expect(validState)
 	}
 }

@@ -7,10 +7,20 @@ import (
 	"sync"
 )
 
+// screenState is what the Screen is showing.
+type screenState string
+
+const (
+	screenBlank     screenState = "blank"
+	screenDashboard screenState = "dashboard"
+)
+
+func (s screenState) lit() bool { return s != screenBlank }
+
 // pageState is everything the page draws. It's always sent whole.
 type pageState struct {
-	Screen    string     `json:"screen"` // "blank" or "dashboard"
-	Dashboard *dashboard `json:"dashboard,omitempty"`
+	Screen    screenState `json:"screen"`
+	Dashboard *dashboard  `json:"dashboard,omitempty"`
 }
 
 // dashboard holds the numbers as shown. A null is drawn as "—".
@@ -36,7 +46,7 @@ func (p *pages) publish(state pageState) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.last = b
-	p.lit = state.Screen != "blank"
+	p.lit = state.Screen.lit()
 	p.pushAll()
 }
 

@@ -17,17 +17,17 @@ import (
 // browserTimeout bounds each page test. Passing tests never reach it.
 const browserTimeout = 60 * time.Second
 
-// screen is the real page, open in headless Chromium at the Screen's size and
+// openPage is the real page, open in headless Chromium at the Screen's size and
 // fed canned page states in place of the Kiosk's service.
-type screen struct {
+type openPage struct {
 	t      *testing.T
 	ctx    context.Context
 	states chan string
 }
 
-func openScreen(t *testing.T) *screen {
+func open(t *testing.T) *openPage {
 	t.Helper()
-	s := &screen{t: t, states: make(chan string)}
+	s := &openPage{t: t, states: make(chan string)}
 
 	mux := http.NewServeMux()
 	mux.Handle("GET /", http.FileServerFS(web.Files))
@@ -72,7 +72,7 @@ func openScreen(t *testing.T) *screen {
 }
 
 // show pushes one canned state, as the service would.
-func (s *screen) show(state string) {
+func (s *openPage) show(state string) {
 	s.t.Helper()
 	select {
 	case s.states <- state:
@@ -82,7 +82,7 @@ func (s *screen) show(state string) {
 }
 
 // expectText waits until exactly want is visible, ignoring how it's spaced.
-func (s *screen) expectText(want string) {
+func (s *openPage) expectText(want string) {
 	s.t.Helper()
 	const visible = `document.body.innerText.split(/\s+/).filter(Boolean).join(" ")`
 	quoted, err := json.Marshal(want)
@@ -97,7 +97,7 @@ func (s *screen) expectText(want string) {
 	}
 }
 
-func (s *screen) expectNothingOverflows() {
+func (s *openPage) expectNothingOverflows() {
 	s.t.Helper()
 	got := s.eval(`[...document.querySelectorAll("body, body *")]
 		.filter(e => {
@@ -111,7 +111,7 @@ func (s *screen) expectNothingOverflows() {
 	}
 }
 
-func (s *screen) eval(js string) string {
+func (s *openPage) eval(js string) string {
 	s.t.Helper()
 	out, err := chromedp.Run(s.ctx, chromedp.Evaluate[string](js))
 	if err != nil {
@@ -125,7 +125,7 @@ func dashboard(cpu, gpu, liquid string) string {
 }
 
 func TestDashboardShowsTheTemperatures(t *testing.T) {
-	s := openScreen(t)
+	s := open(t)
 
 	s.show(dashboard("72", "66", "35"))
 
@@ -134,7 +134,7 @@ func TestDashboardShowsTheTemperatures(t *testing.T) {
 }
 
 func TestDashboardFollowsEveryState(t *testing.T) {
-	s := openScreen(t)
+	s := open(t)
 
 	for _, cpu := range []string{"70", "71", "69"} {
 		s.show(dashboard(cpu, "66", "35"))
@@ -143,7 +143,7 @@ func TestDashboardFollowsEveryState(t *testing.T) {
 }
 
 func TestUnreadableTemperaturesShowADash(t *testing.T) {
-	s := openScreen(t)
+	s := open(t)
 
 	s.show(dashboard("null", "66", "null"))
 
@@ -151,7 +151,7 @@ func TestUnreadableTemperaturesShowADash(t *testing.T) {
 }
 
 func TestWideTemperaturesFit(t *testing.T) {
-	s := openScreen(t)
+	s := open(t)
 
 	s.show(dashboard("188", "-18", "100"))
 
@@ -160,7 +160,7 @@ func TestWideTemperaturesFit(t *testing.T) {
 }
 
 func TestNothingIsShownWhileBlank(t *testing.T) {
-	s := openScreen(t)
+	s := open(t)
 	s.show(dashboard("72", "66", "35"))
 	s.expectText("CPU 72 °C GPU 66 °C Liquid 35 °C")
 
@@ -173,7 +173,7 @@ func TestNothingIsShownWhileBlank(t *testing.T) {
 }
 
 func TestPageIsSizedForTheScreen(t *testing.T) {
-	s := openScreen(t)
+	s := open(t)
 
 	got := s.eval(`document.body.offsetWidth + "x" + document.body.offsetHeight`)
 	if got != "1024x600" {

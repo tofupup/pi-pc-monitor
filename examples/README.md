@@ -19,6 +19,8 @@ is one compact line.
   start, and `seq` is an integer that rises by one per Report.
 - `sent_at` is UTC and for diagnostics only.
 - Stats are raw numbers, or `null` when unreadable. `drives` may be empty.
+- A Drive's name, or its model used as a label, is at most 12 characters including
+  any "…". Drives without a letter come last, in ordinal order of their labels.
 - An alert's `id` is the occurrence: the condition key, `@`, then the alert
   file's creation time in UTC. `since` is that time as display-ready local text.
   `detail` may be empty.

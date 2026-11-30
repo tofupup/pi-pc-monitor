@@ -53,16 +53,16 @@
         "temp_c": 35
       },
       {
-        "label": "Samsung PSSD…",
+        "label": "Samsung PSS…",
         "temp_c": 30
-      },
-      {
-        "label": "WDC WD40EZR…",
-        "temp_c": 39
       },
       {
         "label": "WD Elements…",
         "temp_c": null
+      },
+      {
+        "label": "WDC WD40EZR…",
+        "temp_c": 39
       }
     ]
   },
