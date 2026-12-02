@@ -113,6 +113,14 @@ func TestAlertsAreShownExactlyAsGiven(t *testing.T) {
 	}
 }
 
+func TestAnAlertWithoutASinceHasNoSinceLine(t *testing.T) {
+	s := open(t)
+
+	s.show(takeoverOf(t, []alert{{"Test alert", "Detail", ""}, testAlert}, 0, fields{}))
+
+	s.expectText("⚠ CRITICAL ALERT · 2 Test alert Detail " + testAlertText + " " + live)
+}
+
 func TestTheLongestAlertFits(t *testing.T) {
 	s := open(t)
 	longest := alert{strings.Repeat("W", 60), strings.Repeat("Wide words ", 18) + "Wi", "Mon 30 Nov 13:02"}
@@ -214,12 +222,15 @@ func dismissedSign(t *testing.T, n int, change fields) string {
 func TestTheDashboardStartsItsFooterWithTheDismissedSign(t *testing.T) {
 	s := open(t)
 
-	for n, want := range map[int]string{1: "⚠ 1 dismissed alert", 2: "⚠ 2 dismissed alerts"} {
-		s.show(dismissedSign(t, n, nil))
-		s.expectText(validDials + want + " " + validExtras + validDrives)
+	for _, c := range []struct {
+		n    int
+		want string
+	}{{1, "⚠ 1 dismissed alert"}, {2, "⚠ 2 dismissed alerts"}} {
+		s.show(dismissedSign(t, c.n, nil))
+		s.expectText(validDials + c.want + " " + validExtras + validDrives)
+		s.expectColoured(c.want + " amber")
 	}
 	s.expectNothingOverflows()
-	s.expectColoured("⚠ 2 dismissed alerts amber")
 	if got := s.eval(`(() => {
 		const sign = document.getElementById("dismissed").getBoundingClientRect();
 		const footer = document.querySelector("footer div").getBoundingClientRect();

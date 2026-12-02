@@ -366,11 +366,16 @@ func TestEveryChangeToTheAlertsIsSaved(t *testing.T) {
 
 	for _, c := range []struct{ alerts, restored string }{
 		{`[` + testAlert + `]`, takeoverNotReporting(t, shownTestAlert, 0)},
+		// The same occurrence, rewritten: only its text changes.
+		{`[{"id": "test@2026-11-30T13:02:44.1234567Z", "title": "New title", "detail": "", "since": "Mon 30 Nov 13:02", "dismissed": false}]`,
+			takeoverNotReporting(t, `[{"title": "New title", "detail": "", "since": "Mon 30 Nov 13:02"}]`, 0)},
+		{`[{"id": "test@2026-11-30T13:02:44.1234567Z", "title": "New title", "detail": "New detail", "since": "Mon 30 Nov 13:02", "dismissed": false}]`,
+			takeoverNotReporting(t, `[{"title": "New title", "detail": "New detail", "since": "Mon 30 Nov 13:02"}]`, 0)},
+		{`[{"id": "test@2026-11-30T13:02:44.1234567Z", "title": "New title", "detail": "New detail", "since": "Now", "dismissed": false}]`,
+			takeoverNotReporting(t, `[{"title": "New title", "detail": "New detail", "since": "Now"}]`, 0)},
 		{`[` + dismissedTestAlert + `]`, blankState},
 		{`[` + dismissedTestAlert + `, ` + driveAlert + `]`, blankState},
 		{`[` + driveAlert + `, ` + testAlert + `]`, takeoverNotReporting(t, shownTestAlert, 1)},
-		{`[{"id": "test@2026-11-30T13:02:44.1234567Z", "title": "New title", "detail": "New detail", "since": "Now", "dismissed": false}]`,
-			takeoverNotReporting(t, `[{"title": "New title", "detail": "New detail", "since": "Now"}]`, 0)},
 	} {
 		h.send(withAlerts(t, example(t, "valid"), c.alerts))
 		h.sendMarker("does not parse")
@@ -426,6 +431,39 @@ func TestAnAlertIsShownEvenIfItCannotBeSaved(t *testing.T) {
 
 	page.expect(takeover(t, exampleAlerts, 1))
 	h.expectLogged("ERROR", "Alerts could not be saved", map[string]any{"file": filepath.Join(h.dataDir, "alerts.json")})
+}
+
+func TestAFailedSaveIsTriedAgainWithTheNextReport(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can write a read-only folder")
+	}
+	h := startKiosk(t)
+	page := h.openPage()
+	page.expect(blankState)
+	h.send(example(t, "alerts"))
+	page.expect(takeover(t, exampleAlerts, 1))
+	h.expectNotLogged("Alerts saved again")
+	// The data folder turns read-only, and Reports Clear the alerts.
+	if err := os.Chmod(h.dataDir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		h.send(example(t, "valid"))
+		page.expect(validState)
+	}
+	h.expectLoggedTimes("Alerts could not be saved", 1)
+
+	// Once it can be written, the same Report saves the list.
+	if err := os.Chmod(h.dataDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	h.send(example(t, "valid"))
+	page.expect(validState)
+	h.expectLogged("INFO", "Alerts saved again", nil)
+	h.expectLoggedTimes("Alerts could not be saved", 1)
+	h.restart()
+
+	h.openPage().expect(blankState)
 }
 
 func TestAnUnchangedAlertListIsNotWrittenAgain(t *testing.T) {

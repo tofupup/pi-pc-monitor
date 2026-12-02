@@ -123,6 +123,22 @@ func (h *harness) expectNotLogged(msg string) {
 	}
 }
 
+// expectLoggedTimes checks how many lines with msg have been logged.
+func (h *harness) expectLoggedTimes(msg string, want int) {
+	h.t.Helper()
+	h.logged.mu.Lock()
+	defer h.logged.mu.Unlock()
+	got := 0
+	for _, l := range h.logged.lines {
+		if l["msg"] == msg {
+			got++
+		}
+	}
+	if got != want {
+		h.t.Fatalf("%q was logged %d times; want %d", msg, got, want)
+	}
+}
+
 // expectLogged checks that a line with msg was logged at level, with at least
 // the attributes given.
 func (h *harness) expectLogged(level, msg string, attrs map[string]any) {

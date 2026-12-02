@@ -62,7 +62,7 @@ function drawTakeover(state) {
     title.textContent = alert.title;
     li.append(title);
     if (alert.detail) li.append(paragraph("detail", alert.detail));
-    li.append(paragraph("since", `since ${alert.since}`));
+    if (alert.since) li.append(paragraph("since", `since ${alert.since}`));
     return li;
   }));
   const dismissed = state.dismissed_alerts ?? 0;

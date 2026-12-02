@@ -14,11 +14,13 @@ import (
 // Critical Alert survives the Pi restarting while the PC can't report.
 const alertsFile = "alerts.json"
 
-// savedAlerts is the alert list, saved whenever it changes.
+// savedAlerts is the alert list, saved whenever it changes, and again with
+// each Report until a save works.
 type savedAlerts struct {
-	path string
-	log  *slog.Logger
-	list []alert
+	path    string
+	log     *slog.Logger
+	list    []alert
+	unsaved bool // the last save failed
 }
 
 // restoreAlerts reads the list saved in dataDir. A list that can't be read is
@@ -44,13 +46,21 @@ func restoreAlerts(dataDir string, log *slog.Logger) savedAlerts {
 // set replaces the list with the one in a Report.
 func (a *savedAlerts) set(list []alert) {
 	if slices.Equal(a.list, list) {
-		return
+		if !a.unsaved {
+			return
+		}
+	} else {
+		a.list = list
+		a.logList("Alerts")
 	}
-	a.list = list
-	a.logList("Alerts")
-	if err := a.save(); err != nil {
+	err := a.save()
+	switch {
+	case err != nil && !a.unsaved:
 		a.log.Error("Alerts could not be saved", "file", a.path, "error", err)
+	case err == nil && a.unsaved:
+		a.log.Info("Alerts saved again", "file", a.path)
 	}
+	a.unsaved = err != nil
 }
 
 // save replaces the file whole, so a crash leaves the old list or the new one.
