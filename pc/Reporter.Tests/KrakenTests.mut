@@ -1,0 +1,134 @@
+=== pc/Reporter/Kraken.cs: Age limit 2 s [AReadingCountsUntilItIsOver3SecondsOld]
+TimeSpan.FromSeconds(3);
+---
+TimeSpan.FromSeconds(2);
+=== pc/Reporter/Kraken.cs: Exactly 3 s old is too old [AReadingCountsUntilItIsOver3SecondsOld]
+_clock.GetElapsedTime(last.At) <= MaxAge
+---
+_clock.GetElapsedTime(last.At) < MaxAge
+=== pc/Reporter/Kraken.cs: No age check [AReadingOver3SecondsOldIsNullWhenAReadIsHeldUp]
+_last is { } last && _clock.GetElapsedTime(last.At) <= MaxAge ? last.Reading : null;
+---
+_last is { } last ? last.Reading : null;
+=== pc/Reporter/Kraken.cs: Timed at the start of the turn [ItsAgeCountsFromWhenItArrived]
+                _heardAt = _clock.GetTimestamp();
+                _last = new(reading, _heardAt);
+---
+                _heardAt = start;
+                _last = new(reading, _heardAt);
+=== pc/Reporter/Kraken.cs: Only the reply [BothTheReplyAndTheUnaskedReportAreStatus]
+[0x75, 0x01 or 0x02, ..]
+---
+[0x75, 0x01, ..]
+=== pc/Reporter/Kraken.cs: Only the unasked report [BothTheReplyAndTheUnaskedReportAreStatus]
+[0x75, 0x01 or 0x02, ..]
+---
+[0x75, 0x02, ..]
+=== pc/Reporter/Kraken.cs: Any 75 report [OtherAndShortReportsAreSkipped]
+[0x75, 0x01 or 0x02, ..]
+---
+[0x75, ..]
+=== pc/Reporter/Kraken.cs: Short reports taken [OtherAndShortReportsAreSkipped]
+report.Length < 25
+---
+report.Length < 24
+=== pc/Reporter/Kraken.cs: The first status kept, not the newest [AllThreeStatsComeFromTheNewestStatusReport]
+                _last = new(reading, _heardAt);
+---
+                _last ??= new(reading, _heardAt);
+=== pc/Reporter/Kraken.cs: Fan from the pump's bytes [AllThreeStatsComeFromTheNewestStatusReport]
+            report[23] | report[24] << 8);
+---
+            report[17] | report[18] << 8);
+=== pc/Reporter/Kraken.cs: Pump's high byte dropped [AllThreeStatsComeFromTheNewestStatusReport]
+            report[17] | report[18] << 8,
+---
+            report[17],
+=== pc/Reporter/Kraken.cs: Unmeasurable liquid kept [ALiquidTemperatureTheKrakenCannotMeasureIsNullAndTheOthersStay]
+report[15] == 0xFF && report[16] == 0xFF ? null : liquid
+---
+liquid
+=== pc/Reporter/Kraken.cs: Either byte at FF is unmeasurable [ALiquidTemperatureTheKrakenCannotMeasureIsNullAndTheOthersStay]
+report[15] == 0xFF && report[16] == 0xFF ? null : liquid
+---
+report[15] == 0xFF || report[16] == 0xFF ? null : liquid
+=== pc/Reporter/Kraken.cs: Only the whole degrees checked [ALiquidTemperatureTheKrakenCannotMeasureIsNullAndTheOthersStay]
+report[15] == 0xFF && report[16] == 0xFF ? null : liquid
+---
+report[15] == 0xFF ? null : liquid
+=== pc/Reporter/Kraken.cs: Only the tenths checked [ALiquidTemperatureTheKrakenCannotMeasureIsNullAndTheOthersStay]
+report[15] == 0xFF && report[16] == 0xFF ? null : liquid
+---
+report[16] == 0xFF ? null : liquid
+=== pc/Reporter/Kraken.cs: No end to a turn [ReportsThatNeverStopEndEachTurnInTime]
+        while (ListenFor - _clock.GetElapsedTime(start) is var left && left > TimeSpan.Zero
+               && device.Read(left) is { } report)
+---
+        while (ListenFor - _clock.GetElapsedTime(start) is var left
+               && device.Read(left) is { } report)
+=== pc/Reporter/Kraken.cs: Silence never warned [SilenceGivesNullWithOneWarningUntilAStatusArrives]
+            else if (_clock.GetElapsedTime(_heardAt) > MaxAge)
+---
+            else if (_clock.GetElapsedTime(_heardAt) > MaxAge * 1000)
+=== pc/Reporter/Kraken.cs: Every failure logged [SilenceGivesNullWithOneWarningUntilAStatusArrives]
+        if (_problem != problem)
+            _log.LogWarning
+---
+        _log.LogWarning
+=== pc/Reporter/Kraken.cs: Recovery not logged [SilenceGivesNullWithOneWarningUntilAStatusArrives]
+                if (_problem is not null)
+                    _log.LogInformation("The Kraken can be read again");
+---
+=== pc/Reporter/Kraken.cs: Recovery logged every turn [SilenceGivesNullWithOneWarningUntilAStatusArrives]
+                if (_problem is not null)
+                    _log.LogInformation("The Kraken can be read again");
+---
+                _log.LogInformation("The Kraken can be read again");
+=== pc/Reporter/Kraken.cs: Silence never reopens [AKrakenSilentFor5SecondsPastTheAgeLimitIsReopened]
+reopen: ++_silentTurns >= RetryTurns
+---
+reopen: ++_silentTurns < 0
+=== pc/Reporter/Kraken.cs: Reopened a turn late [AKrakenSilentFor5SecondsPastTheAgeLimitIsReopened]
+reopen: ++_silentTurns >= RetryTurns
+---
+reopen: ++_silentTurns > RetryTurns
+=== pc/Reporter/Kraken.cs: Silence counted from before it was opened [AKrakenSilentFor5SecondsPastTheAgeLimitIsReopened]
+        // Nothing is heard before it's open, so the silence counts from here.
+        _heardAt = _clock.GetTimestamp();
+---
+=== pc/Reporter/Kraken.cs: Recovered while silent but newly opened [AReopenedKrakenThatStaysSilentIsNotLoggedAsRecovered]
+            if (Listen(_device!))
+---
+            if (Listen(_device!) | _clock.GetElapsedTime(_heardAt) <= MaxAge)
+=== pc/Reporter/Kraken.cs: A failure keeps the last reading [AnUnpluggedKrakenIsNullAtOnceLoggedAndRetriedEvery5Seconds]
+    {
+        _last = null;
+        if (_problem != problem)
+---
+    {
+        if (_problem != problem)
+=== pc/Reporter/Kraken.cs: Retried every 4 s [AnUnpluggedKrakenIsNullAtOnceLoggedAndRetriedEvery5Seconds]
+    const int RetryTurns = 5;
+---
+    const int RetryTurns = 4;
+=== pc/Reporter/Kraken.cs: Gone and not connected are different problems [AnUnpluggedKrakenIsNullAtOnceLoggedAndRetriedEvery5Seconds]
+            Failed(Problem.Gone, "it isn't connected", null, reopen: true);
+---
+            Failed(Problem.Unopenable, "it isn't connected", null, reopen: true);
+=== pc/Reporter/Kraken.cs: Not connected isn't logged [AMissingKrakenIsLoggedOnceAndTheOtherStatsStay]
+            Failed(Problem.Gone, "it isn't connected", null, reopen: true);
+---
+            Close();
+=== pc/Reporter/Kraken.cs: A failure to open isn't retried [AKrakenThatCannotBeOpenedIsLoggedAndRetried]
+            Failed(Problem.Unopenable, e.Message, e, reopen: true);
+            return false;
+---
+            Failed(Problem.Unopenable, e.Message, e, reopen: true);
+            _turnsToOpen = int.MaxValue;
+            return false;
+=== pc/Reporter/IHidDevice.cs: A way to write [NothingCanBeWrittenToTheKraken]
+    byte[]? Read(TimeSpan timeout);
+---
+    byte[]? Read(TimeSpan timeout);
+
+    void Write(byte[] report) { }

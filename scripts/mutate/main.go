@@ -16,27 +16,47 @@
 //
 // Each one runs the tests of the Go package or .NET solution nearest above its
 // file, and is KILLED (the test failed), KILLED ELSEWHERE (only others did),
-// SURVIVED, NOT APPLIED or a BUILD FAILURE. Only KILLED is a success. It exits 1
-// unless all of them are, and ends with one tally for all the files.
+// SURVIVED, HUNG (no test failed within 3 minutes: give the test a time limit
+// of its own), NOT APPLIED or a BUILD FAILURE. Only KILLED is a success. It
+// exits 1 unless all of them are, and ends with one tally for all the files.
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
+
+// hangAfter is how long the tests may run before a mutation counts as HUNG,
+// and a command is stopped grace after that.
+var hangAfter, grace = 3 * time.Minute, 30 * time.Second
+
+// errHung is a command stopped for running past hangAfter.
+var errHung = errors.New("hung")
+
+// interrupted is done once Ctrl+C is pressed. The commands run in process
+// groups of their own, which the terminal's Ctrl+C doesn't reach.
+var interrupted = context.Background()
+
+var errInterrupted = errors.New("interrupted")
 
 func main() {
 	if len(os.Args) < 2 {
 		fmt.Fprintln(os.Stderr, "usage: go run ./scripts/mutate FILE...")
 		os.Exit(2)
 	}
+	var stop context.CancelFunc
+	interrupted, stop = signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
 	ok, err := mutate(".", os.Args[1:], os.Stdout)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -57,6 +77,7 @@ const (
 	killed          outcome = "KILLED"
 	killedElsewhere outcome = "KILLED ELSEWHERE"
 	survived        outcome = "SURVIVED"
+	hung            outcome = "HUNG"
 	notApplied      outcome = "NOT APPLIED"
 	buildFailure    outcome = "BUILD FAILURE"
 )
@@ -108,7 +129,7 @@ func mutate(dir string, lists []string, out io.Writer) (bool, error) {
 		fmt.Fprintf(out, "%s: %s: %s%s\n", m.file, m.name, result, detail)
 	}
 	fmt.Fprintf(out, "%d of %d killed", tally[killed], len(mutations))
-	for _, o := range []outcome{killedElsewhere, survived, notApplied, buildFailure} {
+	for _, o := range []outcome{killedElsewhere, survived, hung, notApplied, buildFailure} {
 		if tally[o] > 0 {
 			fmt.Fprintf(out, ", %d %s", tally[o], strings.ToLower(string(o)))
 		}
@@ -216,7 +237,7 @@ func (s suite) test(root string, flags ...string) (string, error) {
 	if s.dotnet {
 		return command(filepath.Join(root, s.dir), "dotnet", append([]string{"test", "--no-ansi"}, flags...)...)
 	}
-	return command(root, "go", append(append([]string{"test", "-count=1", "-timeout=3m"}, flags...), s.dir)...)
+	return command(root, "go", append(append([]string{"test", "-count=1", "-timeout=" + hangAfter.String()}, flags...), s.dir)...)
 }
 
 var (
@@ -239,10 +260,22 @@ func (s suite) failures(output string) []string {
 	return names
 }
 
+// command runs a command in dir. Go's tests stop themselves at hangAfter, and
+// a slower command, such as .NET's tests, which have no limit, is stopped.
 func command(dir, name string, args ...string) (string, error) {
-	cmd := exec.Command(name, args...)
+	ctx, cancel := context.WithTimeout(interrupted, hangAfter+grace)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
+	stopsWithChildren(cmd)
+	cmd.WaitDelay = 10 * time.Second
 	o, err := cmd.CombinedOutput()
+	if interrupted.Err() != nil {
+		return string(o), errInterrupted
+	}
+	if ctx.Err() != nil || strings.Contains(string(o), "panic: test timed out after") {
+		return string(o), errHung
+	}
 	return string(o), err
 }
 
@@ -267,12 +300,22 @@ func try(root string, m mutation) (result outcome, detail string, err error) {
 	if err != nil {
 		return "", "", err
 	}
-	if o, err := tests.build(root); err != nil {
+	o, err := tests.build(root)
+	if errors.Is(err, errInterrupted) {
+		return "", "", err
+	}
+	if err != nil {
 		return buildFailure, ":\n" + o, nil
 	}
-	o, err := tests.test(root)
+	o, err = tests.test(root)
+	if errors.Is(err, errInterrupted) {
+		return "", "", err
+	}
 	if err == nil {
 		return survived, "", nil
+	}
+	if errors.Is(err, errHung) {
+		return hung, fmt.Sprintf(": no test failed within %v", hangAfter), nil
 	}
 	names := tests.failures(o)
 	by := strings.TrimRight(" by "+strings.Join(names, " "), " ")

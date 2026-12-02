@@ -1,0 +1,28 @@
+=== scripts/mutate/main.go: A hang isn't told apart [TestAMutationThatHangsTheTestsIsHung]
+	if errors.Is(err, errHung) {
+		return hung, fmt.Sprintf(": no test failed within %v", hangAfter), nil
+	}
+---
+=== scripts/mutate/main.go: Go's limit fixed at 3 minutes [TestAMutationThatHangsTheTestsIsHung]
+"-timeout=" + hangAfter.String()
+---
+"-timeout=3m"
+=== scripts/mutate/main.go: Go's own time-out isn't a hang [TestAMutationThatHangsTheTestsIsHung]
+	if ctx.Err() != nil || strings.Contains(string(o), "panic: test timed out after") {
+---
+	if ctx.Err() != nil {
+=== scripts/mutate/main.go: Hangs left out of the tally [TestAMutationThatHangsTheTestsIsHung]
+[]outcome{killedElsewhere, survived, hung, notApplied, buildFailure}
+---
+[]outcome{killedElsewhere, survived, notApplied, buildFailure}
+=== scripts/mutate/stop_unix.go: Only the direct process stopped [TestAHungCommandIsStoppedWithItsChildren]
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+---
+	cmd.Cancel = func() error { return syscall.Kill(cmd.Process.Pid, syscall.SIGKILL) }
+=== scripts/mutate/stop_unix.go: No process group of its own [TestAHungCommandIsStoppedWithItsChildren]
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+---
+=== scripts/mutate/main.go: Never stopped [TestAHungCommandIsStoppedWithItsChildren]
+	ctx, cancel := context.WithTimeout(interrupted, hangAfter+grace)
+---
+	ctx, cancel := context.WithCancel(interrupted)

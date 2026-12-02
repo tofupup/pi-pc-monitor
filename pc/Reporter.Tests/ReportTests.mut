@@ -1,0 +1,23 @@
+=== pc/Reporter/Reporter.cs: Fan from the pump [TheReportMatchesTheValidExample]
+                RadiatorFanRpm = kraken.RadiatorFanRpm,
+---
+                RadiatorFanRpm = kraken.PumpRpm,
+=== pc/Reporter/Reporter.cs: The Kraken never closed [AfterAStopNothingIsSentAndTheSensorsAreClosed]
+        finally
+        {
+            _kraken.Dispose();
+        }
+---
+        finally
+        {
+        }
+=== pc/Reporter/Reporter.cs: The Kraken not closed when the sensors throw [TheKrakenIsClosedEvenWhenTheSensorsCannotBe]
+        finally
+        {
+            _kraken.Dispose();
+        }
+---
+        finally
+        {
+        }
+        _kraken.Dispose();
