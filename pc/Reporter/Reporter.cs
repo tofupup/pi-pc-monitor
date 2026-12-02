@@ -11,6 +11,8 @@ public sealed record ReporterOptions
     public required string Version { get; init; }
     /// <summary>Called once the config is known to be good, because opening is slow.</summary>
     public required Func<ISensors> OpenSensors { get; init; }
+    /// <summary>Opens the Kraken, or gives null if there isn't one. Tried again when it's gone.</summary>
+    public required Func<IHidDevice?> OpenKraken { get; init; }
     public required TimeProvider Clock { get; init; }
     public required ILogger Log { get; init; }
 }
@@ -28,6 +30,7 @@ public sealed class Reporter : IDisposable
     readonly ReporterOptions _options;
     readonly Config _config;
     readonly ISensors _sensors;
+    readonly Kraken _kraken;
     readonly string _runId = RandomNumberGenerator.GetHexString(16, lowercase: true);
     readonly Socket _socket = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
     readonly Lock _turn = new();
@@ -47,6 +50,7 @@ public sealed class Reporter : IDisposable
         _options = options;
         _config = Config.Load(options.ConfigPath);
         _sensors = options.OpenSensors();
+        _kraken = new Kraken(options.OpenKraken, options.Clock, options.Log);
         _timer = options.Clock.CreateTimer(_ => Tick(), null, TimeSpan.Zero, Interval);
     }
 
@@ -75,6 +79,14 @@ public sealed class Reporter : IDisposable
     {
         // Read first: it can take a while, and sent_at is when the Report is sent.
         var stats = ReadStats();
+        // After the other sensors, which can take a while, so it's no older than it need be.
+        if (_kraken.Current is { } kraken)
+            stats = stats with
+            {
+                LiquidTempC = kraken.LiquidTempC,
+                PumpRpm = kraken.PumpRpm,
+                RadiatorFanRpm = kraken.RadiatorFanRpm,
+            };
         return new(Schema, _config.Token, _runId, ++_seq, _options.Clock.GetUtcNow().UtcDateTime,
             _options.Version, stats, []);
     }
@@ -126,11 +138,18 @@ public sealed class Reporter : IDisposable
     public void Dispose()
     {
         _timer.Dispose();
-        lock (_turn)
+        try
         {
-            _stopped = true;
-            _socket.Dispose();
-            _sensors.Dispose();
+            lock (_turn)
+            {
+                _stopped = true;
+                _socket.Dispose();
+                _sensors.Dispose();
+            }
+        }
+        finally
+        {
+            _kraken.Dispose();
         }
     }
 }
