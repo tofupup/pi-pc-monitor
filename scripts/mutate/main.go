@@ -14,6 +14,10 @@
 // Leave out the new text to delete the old. Blank lines at the end of either are
 // ignored. Without a test's name, any test may kill it.
 //
+// A mutation must still build. Where cutting a line would leave a variable or
+// import unused, change the line instead: add "&& false" to a condition, or
+// write b[:0] for a value.
+//
 // Each one runs the tests of the Go package or .NET solution nearest above its
 // file, and is KILLED (the test failed), KILLED ELSEWHERE (only others did),
 // SURVIVED, NOT APPLIED or a BUILD FAILURE. Only KILLED is a success. It exits 1

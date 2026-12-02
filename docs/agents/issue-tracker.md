@@ -24,6 +24,12 @@ gh issue list -R tofupup/pi-pc-monitor --label ready-for-agent --search "-is:blo
 
 The v1 spec is #21. Search lags a close by some seconds: if a ticket it should have unblocked is missing, run it again. Nothing is assigned automatically, so also check `gh pr list` for a ticket already under way.
 
+Work a ticket in a worktree entered with `EnterWorktree`, so `/ship` and `/steward` act on its branch.
+
+## Merging
+
+`main` takes a pull request only once its branch is up to date: merge `main` into it, push, and wait for CI with `gh pr checks <n> --watch`. Auto-merge is off for this repo, so `gh pr merge --auto` fails; merge with `gh pr merge <n> --merge` once the checks pass.
+
 ## Review findings left open
 
 Comment each one on the open ticket that will own the fix: what was seen, how to reproduce it, and where the code is. Create a ticket if none fits. Done when every open defect has a link or the owner has dropped it. Smells need neither.
