@@ -107,3 +107,67 @@ footer #drives { flex: 1; }
 }
 
 #badge[hidden] { display: none; }
+
+/* The Dismissed sign starts the footer's first line. */
+#dismissed { color: #ffb020; font-weight: 600; }
+
+/* The takeover: light where the Dashboard is dark, inside a red border, so it
+   can't be taken for a hot Dashboard. Nothing on it moves. */
+#takeover {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 250px;
+  height: 100%;
+  border: 18px solid #e0242b;
+  background: #f3f1ec;
+  color: #111;
+}
+
+#takeover[hidden] { display: none; }
+
+.alerts {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 18px 26px 12px;
+}
+
+h1 { color: #b5121a; font-size: 30px; font-weight: 800; letter-spacing: .06em; line-height: 38px; }
+
+/* Alerts that don't fit are cut off for now. */
+#alerts { flex: 1; min-height: 0; overflow: hidden; padding: 0; margin-top: 8px; list-style: none; }
+
+#alerts li { padding: 12px 0; border-bottom: 1px solid #d8d4cb; }
+
+#alerts li:last-child { border-bottom: 0; }
+
+#alerts h3, #alerts p { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+#alerts h3 { font-size: 32px; font-weight: 800; line-height: 37px; }
+
+#alerts .detail { margin-top: 4px; color: #3c3f45; font-size: 22px; line-height: 29px; }
+
+#alerts .since { margin-top: 4px; color: #6b6b6b; font-size: 19px; line-height: 25px; }
+
+#not-shown { color: #6b6b6b; font-size: 20px; line-height: 30px; }
+
+aside {
+  display: flex;
+  flex-direction: column;
+  padding: 22px;
+  background: #000;
+  color: #f2f3f5;
+}
+
+aside h2 { color: #8a8f98; font-size: 17px; line-height: 24px; letter-spacing: .04em; }
+
+aside p { margin-bottom: 4px; font-size: 64px; font-weight: 700; line-height: 78px; letter-spacing: -.02em; }
+
+aside b { font-weight: 700; }
+
+aside small { color: #8a8f98; font-size: 26px; font-weight: 400; vertical-align: super; }
+
+#live, #not-reporting { margin-top: auto; font-size: 20px; line-height: 26px; }
+
+#live { color: #8a8f98; }
+
+#not-reporting { padding: 8px 12px; border-radius: 6px; background: #e0242b; color: #fff; font-weight: 700; }

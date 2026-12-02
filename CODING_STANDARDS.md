@@ -10,3 +10,6 @@ Read during review.
   reviewer adds their own to the author's list. Run
   `go run ./scripts/mutate FILE...` (its header gives the format), and again
   after the last edit. Anything but KILLED by that test is a finding.
+- **Every test passes every run.** Run new or changed tests with `-count=10`.
+  One that fails on any run is a finding: often an assertion that depends on
+  the order of a map or of goroutines.

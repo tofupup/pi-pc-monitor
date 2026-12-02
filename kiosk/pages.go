@@ -13,6 +13,7 @@ type screenState string
 const (
 	screenBlank     screenState = "blank"
 	screenDashboard screenState = "dashboard"
+	screenTakeover  screenState = "takeover"
 )
 
 func (s screenState) lit() bool { return s != screenBlank }
@@ -22,8 +23,23 @@ type pageState struct {
 	Screen screenState `json:"screen"`
 	// NoReportS is how many seconds ago the last valid Report came, once that's
 	// long enough to show.
-	NoReportS int        `json:"no_report_s,omitempty"`
+	NoReportS int `json:"no_report_s,omitempty"`
+	// Dashboard is the last Report's values, while Reports are arriving.
 	Dashboard *dashboard `json:"dashboard,omitempty"`
+
+	// Alerts are those that take over the Screen, oldest first.
+	Alerts []shownAlert `json:"alerts,omitempty"`
+	// DismissedAlerts is how many more there are, Dismissed and not shown.
+	DismissedAlerts int `json:"dismissed_alerts,omitempty"`
+	// PCNotReporting is set on a takeover once Reports have stopped.
+	PCNotReporting bool `json:"pc_not_reporting,omitempty"`
+}
+
+// shownAlert is a Critical Alert as the takeover shows it.
+type shownAlert struct {
+	Title  string `json:"title"`
+	Detail string `json:"detail"`
+	Since  string `json:"since"`
 }
 
 // dashboard holds the numbers as shown. A null is drawn as "—".
