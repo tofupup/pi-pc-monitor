@@ -61,18 +61,50 @@ func open(t *testing.T) *openPage {
 	t.Parallel()
 	ctx, cancel := chromedp.NewContext(browserTab(), chromedp.WithNewBrowserContext())
 	t.Cleanup(cancel)
-	return openIn(t, ctx)
+	return openIn(t, ctx, "")
 }
 
-func openIn(t *testing.T, ctx context.Context) *openPage {
+// openBeforeTheFont opens the page as open does, but draws state on it first,
+// while the page is still waiting for its font, as it may on the Pi.
+func openBeforeTheFont(t *testing.T, state string) *openPage {
+	t.Helper()
+	t.Parallel()
+	ctx, cancel := chromedp.NewContext(browserTab(), chromedp.WithNewBrowserContext())
+	t.Cleanup(cancel)
+	return openIn(t, ctx, state)
+}
+
+// openIn opens the page in a browser. With a first state, the page is sent it
+// as soon as it asks for states, and its font only half a second later.
+func openIn(t *testing.T, ctx context.Context, first string) *openPage {
 	t.Helper()
 	s := &openPage{t: t, states: make(chan string)}
 
+	fontHeld := make(chan struct{})
+	if first == "" {
+		close(fontHeld)
+	}
+	files := http.FileServerFS(web.Files)
 	mux := http.NewServeMux()
-	mux.Handle("GET /", http.FileServerFS(web.Files))
+	mux.Handle("GET /", files)
+	mux.HandleFunc("GET /fonts/", func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-fontHeld:
+			files.ServeHTTP(w, r)
+		case <-r.Context().Done():
+		}
+	})
+	var once sync.Once
 	mux.HandleFunc("GET /events", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.(http.Flusher).Flush()
+		if first != "" {
+			once.Do(func() {
+				fmt.Fprintf(w, "data: %s\n\n", first)
+				w.(http.Flusher).Flush()
+				time.AfterFunc(500*time.Millisecond, func() { close(fontHeld) })
+			})
+		}
 		for {
 			select {
 			case state := <-s.states:
@@ -132,20 +164,27 @@ func (s *openPage) expectText(want string) {
 }
 
 // textRects is a JS function: each line of each text inside an element, with
-// where it's drawn.
+// where it's drawn. Lines an element clips away aren't drawn.
 const textRects = `root => {
 	const out = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
 	while (walk.nextNode()) {
 		if (!walk.currentNode.data.trim()) continue;
+		const clips = [];
+		for (let e = walk.currentNode.parentElement; e; e = e.parentElement) {
+			if (getComputedStyle(e).overflow !== "visible") clips.push(e.getBoundingClientRect());
+		}
 		const range = document.createRange();
 		range.selectNodeContents(walk.currentNode);
-		for (const r of range.getClientRects()) if (r.width) out.push([walk.currentNode.data, r]);
+		for (const r of range.getClientRects()) {
+			if (r.width && clips.every(c => r.top < c.bottom - 1 && r.bottom > c.top + 1 && r.left < c.right - 1 && r.right > c.left + 1)) out.push([walk.currentNode.data, r]);
+		}
 	}
 	return out;
 }`
 
 // expectNothingOverflows checks that everything is on the Screen, inside its own
-// box, and clear of all other text.
+// box, and clear of all other text. Text clipped to some lines on purpose, with
+// line-clamp, is inside its box.
 func (s *openPage) expectNothingOverflows() {
 	s.t.Helper()
 	got := s.eval(`(async () => {
@@ -156,7 +195,7 @@ func (s *openPage) expectNothingOverflows() {
 			const r = e.getBoundingClientRect();
 			if (!r.width) continue;
 			if (r.left < 0 || r.top < 0 || r.right > 1024 || r.bottom > 600) problems.push("off the Screen: " + e.tagName + " " + e.textContent.trim().replace(/\s+/g, " "));
-			if (e instanceof SVGElement || getComputedStyle(e).display === "inline") continue;
+			if (e instanceof SVGElement || getComputedStyle(e).display === "inline" || getComputedStyle(e).webkitLineClamp !== "none") continue;
 			if (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1) problems.push("bigger than its box: " + e.tagName + " " + e.textContent.trim().replace(/\s+/g, " "));
 		}
 		const texts = (` + textRects + `)(document.body);
@@ -651,7 +690,7 @@ func TestTheBrowsersProfileIsRemoved(t *testing.T) {
 	t.Run("open", func(t *testing.T) {
 		ctx, cancel := chromium.New(t.Context())
 		t.Cleanup(cancel)
-		s := openIn(t, ctx)
+		s := openIn(t, ctx, "")
 		err := chromedp.Do(s.ctx, chromedp.Func(func(ctx context.Context, tab *chromedp.Target) error {
 			line, err := cdp.Call(ctx, tab, browser.GetBrowserCommandLine, cdp.Empty{})
 			if err != nil {

@@ -1,10 +1,14 @@
 package web_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/chromedp/chromedp"
 )
 
 type alert struct {
@@ -121,15 +125,102 @@ func TestAnAlertWithoutASinceHasNoSinceLine(t *testing.T) {
 	s.expectText("⚠ CRITICAL ALERT · 2 Test alert Detail " + testAlertText + " " + live)
 }
 
-func TestTheLongestAlertFits(t *testing.T) {
+// longest is an alert with the longest title and detail, 60 and 200 characters,
+// in wide letters.
+var (
+	longest     = alert{strings.Repeat("W", 60), strings.Repeat("Wide words ", 18) + "Wi", "Mon 30 Nov 13:02"}
+	longestText = fmt.Sprintf("%s %s since Mon 30 Nov 13:02", longest.Title, strings.Join(strings.Fields(longest.Detail), " "))
+)
+
+// repeated is n copies of an alert, and of its visible text.
+func repeated(n int, a alert, text string) ([]alert, string) {
+	alerts, texts := make([]alert, n), make([]string, n)
+	for i := range n {
+		alerts[i], texts[i] = a, text
+	}
+	return alerts, strings.Join(texts, " ")
+}
+
+func TestTheLongestAlertFitsInFull(t *testing.T) {
 	s := open(t)
-	longest := alert{strings.Repeat("W", 60), strings.Repeat("Wide words ", 18) + "Wi", "Mon 30 Nov 13:02"}
 
 	s.show(takeoverOf(t, []alert{longest}, 2, fields{"cpu_temp_c": 188, "gpu_temp_c": -18, "liquid_temp_c": 100}))
 
-	s.expectText(fmt.Sprintf("⚠ CRITICAL ALERT %s %s since Mon 30 Nov 13:02 + 2 dismissed alerts not shown CPU 188° GPU -18° Liquid 100° live from the PC",
-		longest.Title, strings.Join(strings.Fields(longest.Detail), " ")))
+	s.expectText("⚠ CRITICAL ALERT " + longestText + " + 2 dismissed alerts not shown CPU 188° GPU -18° Liquid 100° live from the PC")
+	s.expectFit("title 3, detail 4, since 1")
 	s.expectNothingOverflows()
+}
+
+func TestAlertsThatFitInFullAreShownInFull(t *testing.T) {
+	s := open(t)
+	alerts, text := repeated(2, wheaAlert, wheaText)
+
+	s.show(takeoverOf(t, append(alerts, testAlert), 0, fields{}))
+
+	s.expectText("⚠ CRITICAL ALERT · 3 " + text + " " + testAlertText + " " + live)
+	s.expectFit("title 1, detail 2, since 1 | title 1, detail 2, since 1 | title 1, since 1")
+	s.expectNothingOverflows()
+}
+
+func TestDetailsAreClippedToOneLineWhenFullRowsDontFit(t *testing.T) {
+	s := open(t)
+	alerts, text := repeated(2, longest, longestText)
+
+	s.show(takeoverOf(t, alerts, 2, nil))
+
+	s.expectText("⚠ CRITICAL ALERT · 2 " + text + " + 2 dismissed alerts not shown " + notReporting)
+	s.expectFit("title 3, detail 1, since 1 | title 3, detail 1, since 1")
+	s.expectNothingOverflows()
+}
+
+func TestOnlyTitlesAreShownWhenClippedRowsDontFit(t *testing.T) {
+	s := open(t)
+	alerts, text := repeated(3, longest, longest.Title)
+
+	s.show(takeoverOf(t, alerts, 2, nil))
+
+	s.expectText("⚠ CRITICAL ALERT · 3 " + text + " + 2 dismissed alerts not shown " + notReporting)
+	s.expectFit("title 3 | title 3 | title 3")
+	s.expectNothingOverflows()
+}
+
+func TestTitlesThatDontFitEndInHowManyMore(t *testing.T) {
+	s := open(t)
+
+	for _, c := range []struct {
+		alerts, dismissed, shown int
+	}{{4, 0, 3}, {4, 2, 2}, {40, 0, 3}} {
+		alerts, _ := repeated(c.alerts, longest, "")
+		_, text := repeated(c.shown, longest, longest.Title)
+		more := fmt.Sprintf("+%d more", c.alerts-c.shown)
+		s.show(takeoverOf(t, alerts, c.dismissed, fields{}))
+
+		want := fmt.Sprintf("⚠ CRITICAL ALERT · %d %s %s ", c.alerts, text, more)
+		if c.dismissed > 0 {
+			want += fmt.Sprintf("+ %d dismissed alerts not shown ", c.dismissed)
+		}
+		s.expectText(want + live)
+		fit := strings.Repeat("title 3 | ", c.shown) + more
+		s.expectFit(fit)
+		s.expectNothingOverflows()
+	}
+}
+
+func TestAlertsDrawnBeforeTheFontLoadsAreFittedAgainOnceItHas(t *testing.T) {
+	for n, fit := range map[int]string{
+		1: "title 3, detail 4, since 1",
+		2: "title 3, detail 1, since 1 | title 3, detail 1, since 1",
+		3: "title 3 | title 3 | title 3",
+		4: "title 3 | title 3 | title 3 | +1 more",
+	} {
+		t.Run(fmt.Sprint(n, " alerts"), func(t *testing.T) {
+			alerts, _ := repeated(n, longest, "")
+			s := openBeforeTheFont(t, takeoverOf(t, alerts, 0, fields{}))
+
+			s.expectFit(fit)
+			s.expectNothingOverflows()
+		})
+	}
 }
 
 func TestTheTakeoverIsLightInsideARedBorderOnAllFourSides(t *testing.T) {
@@ -171,9 +262,10 @@ func TestTheTakeoversTemperaturesHaveTheirCues(t *testing.T) {
 func TestNothingOnTheTakeoverMoves(t *testing.T) {
 	s := open(t)
 
-	s.show(takeoverOf(t, []alert{wheaAlert, testAlert}, 1, nil))
+	alerts, _ := repeated(6, longest, "")
+	s.show(takeoverOf(t, alerts, 1, nil))
 
-	s.expectText("⚠ CRITICAL ALERT · 2 " + wheaText + " " + testAlertText + " + 1 dismissed alert not shown " + notReporting)
+	s.expectFit("title 3 | title 3 | +4 more")
 	got := s.eval(`[...document.querySelectorAll("body, body *")].filter(e => {
 		const style = getComputedStyle(e);
 		return style.animationName !== "none" || style.transitionDuration.split(",").some(d => parseFloat(d) > 0);
@@ -190,8 +282,12 @@ func TestTheTakeoverFollowsEveryState(t *testing.T) {
 
 	s.show(takeoverOf(t, []alert{wheaAlert, testAlert}, 0, fields{}))
 	s.expectText("⚠ CRITICAL ALERT · 2 " + wheaText + " " + testAlertText + " " + live)
-	s.show(takeoverOf(t, []alert{testAlert}, 0, fields{"cpu_temp_c": 70}))
-	s.expectText("⚠ CRITICAL ALERT " + testAlertText + " CPU 70° GPU 66° Liquid 35° live from the PC")
+	many, _ := repeated(40, longest, "")
+	s.show(takeoverOf(t, many, 0, fields{}))
+	s.expectFit("title 3 | title 3 | title 3 | +37 more")
+	s.show(takeoverOf(t, []alert{longest}, 0, fields{"cpu_temp_c": 70}))
+	s.expectText("⚠ CRITICAL ALERT " + longestText + " CPU 70° GPU 66° Liquid 35° live from the PC")
+	s.expectFit("title 3, detail 4, since 1")
 
 	s.show(dashboard(t, nil))
 	s.expectText(validText)
@@ -263,6 +359,35 @@ func TestTheTakeoverUsesOnlyThePagesOwnFont(t *testing.T) {
 	s.expectNothingOverflows() // waits for the font
 	if got := s.installedFonts(); len(got) > 0 {
 		t.Fatalf("text is drawn with fonts the page doesn't ship: %q", got)
+	}
+}
+
+// expectFit waits until the alerts are drawn as want: for each alert shown, the
+// lines its title, detail and since take ("title 2, detail 1, since 1"),
+// separated by " | ", then any "+N more".
+func (s *openPage) expectFit(want string) {
+	s.t.Helper()
+	fit := `(async () => {
+		document.body.offsetWidth; // starts the font loading, if it hasn't
+		await document.fonts.ready;
+		const lines = e => new Set((` + textRects + `)(e).map(([, r]) => Math.round(r.top))).size;
+		return [...document.querySelectorAll("#alerts > li")].filter(li => li.getBoundingClientRect().height).map(li =>
+			li.classList.contains("more") ? li.innerText.trim() :
+				[["title", "h3"], ["detail", ".detail"], ["since", ".since"]]
+					.map(([name, sel]) => [name, li.querySelector(sel)])
+					.filter(([, e]) => e && lines(e))
+					.map(([name, e]) => name + " " + lines(e)).join(", ")
+		).join(" | ");
+	})()`
+	quoted, err := json.Marshal(want)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, 5*time.Second)
+	defer cancel()
+	err = chromedp.Do(ctx, chromedp.Poll[chromedp.Void](fit+".then(got => got === "+string(quoted)+")", chromedp.WithPollingInterval(50*time.Millisecond)))
+	if err != nil {
+		s.t.Fatalf("alerts drawn as %q; want %q (%v)", s.eval(fit), want, err)
 	}
 }
 

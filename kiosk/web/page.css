@@ -133,8 +133,8 @@ footer #drives { flex: 1; }
 
 h1 { color: #b5121a; font-size: 30px; font-weight: 800; letter-spacing: .06em; line-height: 38px; }
 
-/* Alerts that don't fit are cut off for now. */
-#alerts { flex: 1; min-height: 0; overflow: hidden; padding: 0; margin-top: 8px; list-style: none; }
+/* Alerts that don't fit are shortened in steps: see fitAlerts in page.js. */
+#alerts { flex: 1; min-height: 0; padding: 0; margin-top: 8px; list-style: none; }
 
 #alerts li { padding: 12px 0; border-bottom: 1px solid #d8d4cb; }
 
@@ -147,6 +147,17 @@ h1 { color: #b5121a; font-size: 30px; font-weight: 800; letter-spacing: .06em; l
 #alerts .detail { margin-top: 4px; color: #3c3f45; font-size: 22px; line-height: 29px; }
 
 #alerts .since { margin-top: 4px; color: #6b6b6b; font-size: 19px; line-height: 25px; }
+
+#alerts[data-fit="clipped"] .detail {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+}
+
+#alerts[data-fit="titles"] p { display: none; }
+
+#alerts .more { color: #6b6b6b; font-size: 22px; line-height: 29px; }
 
 #not-shown { color: #6b6b6b; font-size: 20px; line-height: 30px; }
 

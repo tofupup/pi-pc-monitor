@@ -1,12 +1,18 @@
-// Draws the state the Kiosk's service pushes. Every rule lives in the service.
+// Draws the state the Kiosk's service pushes. Every rule lives in the service,
+// except fitting the alerts onto the takeover, which needs the page's layout.
 const dashboard = document.getElementById("dashboard");
 const takeover = document.getElementById("takeover");
 const badge = document.getElementById("badge");
+
+// The state drawn last, to draw again once the font has loaded and text takes
+// its real size.
+let drawn;
 
 const shown = value => value ?? "—";
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 function draw(state) {
+  drawn = state;
   dashboard.hidden = state.screen !== "dashboard";
   takeover.hidden = state.screen !== "takeover";
   if (state.screen === "dashboard") drawDashboard(state);
@@ -56,7 +62,13 @@ function drawDrives(drives) {
 function drawTakeover(state) {
   const n = state.alerts.length;
   document.getElementById("alert-count").textContent = n > 1 ? ` · ${n}` : "";
-  document.getElementById("alerts").replaceChildren(...state.alerts.map(alert => {
+  const dismissed = state.dismissed_alerts ?? 0;
+  document.getElementById("not-shown").textContent = dismissed ? `+ ${plural(dismissed, "dismissed alert")} not shown` : "";
+  drawStats(takeover, state.dashboard);
+  document.getElementById("live").hidden = !!state.pc_not_reporting;
+  document.getElementById("not-reporting").hidden = !state.pc_not_reporting;
+  // Last, once everything else on the takeover takes its room.
+  fitAlerts(state.alerts.map(alert => {
     const li = document.createElement("li");
     const title = document.createElement("h3");
     title.textContent = alert.title;
@@ -65,11 +77,28 @@ function drawTakeover(state) {
     if (alert.since) li.append(paragraph("since", `since ${alert.since}`));
     return li;
   }));
-  const dismissed = state.dismissed_alerts ?? 0;
-  document.getElementById("not-shown").textContent = dismissed ? `+ ${plural(dismissed, "dismissed alert")} not shown` : "";
-  drawStats(takeover, state.dashboard);
-  document.getElementById("live").hidden = !!state.pc_not_reporting;
-  document.getElementById("not-reporting").hidden = !state.pc_not_reporting;
+}
+
+// fitAlerts shows the alerts' rows in the first of these steps that fits: full
+// rows, each detail clipped to one line, titles only, then as many titles as fit
+// followed by "+N more". Nothing pages or moves.
+function fitAlerts(rows) {
+  const list = document.getElementById("alerts");
+  const more = document.createElement("li");
+  more.className = "more";
+  list.replaceChildren(...rows, more);
+  const fits = () => list.scrollHeight <= list.clientHeight;
+  more.hidden = true;
+  for (const step of ["full", "clipped", "titles"]) {
+    list.dataset.fit = step;
+    if (fits()) return;
+  }
+  more.hidden = false;
+  for (let shown = rows.length - 1; shown >= 0; shown--) {
+    rows[shown].hidden = true;
+    more.textContent = `+${rows.length - shown} more`;
+    if (fits()) return;
+  }
 }
 
 function paragraph(className, text) {
@@ -80,3 +109,4 @@ function paragraph(className, text) {
 }
 
 new EventSource("/events").onmessage = e => draw(JSON.parse(e.data));
+document.fonts.onloadingdone = () => drawn && draw(drawn);
