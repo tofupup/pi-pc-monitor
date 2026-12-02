@@ -1,5 +1,6 @@
 // Draws the state the Kiosk's service pushes. Every rule lives in the service,
-// except fitting the alerts onto the takeover, which needs the page's layout.
+// except fitting the alerts onto the takeover, which needs the page's layout
+// (ADR-0003).
 const dashboard = document.getElementById("dashboard");
 const takeover = document.getElementById("takeover");
 const badge = document.getElementById("badge");

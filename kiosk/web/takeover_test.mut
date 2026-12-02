@@ -44,6 +44,14 @@
 ---
     more.textContent = `+${rows.length - shown} more`;
     if (fits() && shown < rows.length - 1) return;
+=== kiosk/web/page.js: The first alerts hidden, not the last [TestTitlesThatDontFitEndInHowManyMore]
+    rows[shown].hidden = true;
+---
+    rows[rows.length - 1 - shown].hidden = true;
+=== kiosk/web/page.js: "+N more" before the titles [TestTitlesThatDontFitEndInHowManyMore]
+  list.replaceChildren(...rows, more);
+---
+  list.replaceChildren(more, ...rows);
 === kiosk/web/page.js: Fitted before the dismissed alerts' line is drawn [TestTitlesThatDontFitEndInHowManyMore]
   const dismissed = state.dismissed_alerts ?? 0;
   document.getElementById("not-shown").textContent = dismissed ? `+ ${plural(dismissed, "dismissed alert")} not shown` : "";
@@ -54,6 +62,14 @@
   list.replaceChildren(...rows, more);
 ---
   list.append(...rows, more);
+=== kiosk/web/page.js: Titles only kept from the last takeover [TestTheTakeoverFollowsEveryState]
+  for (const step of ["full", "clipped", "titles"]) {
+---
+  for (const step of list.dataset.fit === "titles" ? ["titles"] : ["full", "clipped", "titles"]) {
+=== kiosk/web/page_test.go: Lines clipped away counted as drawn [TestDetailsAreClippedToOneLineWhenFullRowsDontFit]
+			if (getComputedStyle(e).overflow !== "visible") clips.push(e.getBoundingClientRect());
+---
+			if (false) clips.push(e.getBoundingClientRect());
 === kiosk/web/page.css: "+N more" fades in [TestNothingOnTheTakeoverMoves]
 #alerts .more { color: #6b6b6b; font-size: 22px; line-height: 29px; }
 ---

@@ -190,8 +190,16 @@ func TestTitlesThatDontFitEndInHowManyMore(t *testing.T) {
 	for _, c := range []struct {
 		alerts, dismissed, shown int
 	}{{4, 0, 3}, {4, 2, 2}, {40, 0, 3}} {
-		alerts, _ := repeated(c.alerts, longest, "")
-		_, text := repeated(c.shown, longest, longest.Title)
+		// Each alert's title starts with its number, so it shows which are kept.
+		alerts, titles := make([]alert, c.alerts), make([]string, c.shown)
+		for i := range alerts {
+			alerts[i] = longest
+			alerts[i].Title = fmt.Sprintf("%02d%s", i+1, longest.Title[2:])
+			if i < c.shown {
+				titles[i] = alerts[i].Title
+			}
+		}
+		text := strings.Join(titles, " ")
 		more := fmt.Sprintf("+%d more", c.alerts-c.shown)
 		s.show(takeoverOf(t, alerts, c.dismissed, fields{}))
 
