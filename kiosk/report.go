@@ -3,6 +3,9 @@ package kiosk
 import (
 	"encoding/json"
 	"math"
+	"slices"
+	"strings"
+	"time"
 )
 
 // schema is the only major version of the Report's format the Kiosk knows.
@@ -16,8 +19,45 @@ type report struct {
 	RunID  string `json:"run_id"`
 	Seq    int64  `json:"seq"`
 	// Stopping marks the last Report before the Reporter stops.
-	Stopping bool  `json:"stopping"`
-	Stats    stats `json:"stats"`
+	Stopping bool    `json:"stopping"`
+	Stats    stats   `json:"stats"`
+	Alerts   []alert `json:"alerts"`
+}
+
+// alert is a Critical Alert as the Report gives it.
+type alert struct {
+	// ID is the occurrence: the condition key, "@", then when it began in UTC.
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Detail    string `json:"detail"`
+	Since     string `json:"since"`
+	Dismissed bool   `json:"dismissed"`
+}
+
+// began is when an alert's occurrence began, from its id, if it says.
+func (a alert) began() (time.Time, bool) {
+	i := strings.LastIndex(a.ID, "@")
+	if i < 0 {
+		return time.Time{}, false
+	}
+	t, err := time.Parse(time.RFC3339Nano, a.ID[i+1:])
+	return t, err == nil
+}
+
+// oldestFirst orders alerts by when they began, so a new one never moves the
+// others. Those that don't say come last, in the order given.
+func oldestFirst(alerts []alert) []alert {
+	return slices.SortedStableFunc(slices.Values(alerts), func(a, b alert) int {
+		at, aOK := a.began()
+		bt, bOK := b.began()
+		if aOK != bOK {
+			if aOK {
+				return -1
+			}
+			return 1
+		}
+		return at.Compare(bt)
+	})
 }
 
 // stats are raw numbers. One that is missing or unreadable is nil.

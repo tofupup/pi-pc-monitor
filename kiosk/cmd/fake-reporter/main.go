@@ -6,6 +6,11 @@
 // example, a crash, then strays that mustn't wake the Screen, then a clean stop:
 //
 //	fake-reporter valid:5 silent:15 wrong-token:5 malformed:5 stale:5 valid:5 stopping silent:5
+//
+// Critical Alerts stay raised until a step Clears them, and every Report carries
+// them. Two alerts, one Dismissed, then a crash that leaves the other up:
+//
+//	fake-reporter valid:3 raise:3 raise:3 dismiss:5 silent:15 clear:3 clear:3
 package main
 
 import (
@@ -31,6 +36,9 @@ var kinds = []struct{ name, sends string }{
 	{"all-null", "valid Reports with every Stat unreadable"},
 	{"many-drives", "valid Reports with ten Drives"},
 	{"hot", "valid Reports with every temperature red, by the default levels"},
+	{"raise", "valid Reports, after raising one more Critical Alert"},
+	{"dismiss", "valid Reports, after Dismissing the oldest alert that isn't"},
+	{"clear", "valid Reports, after Clearing the oldest alert"},
 	{"stopping", "Reports that say the Reporter is stopping"},
 	{"wrong-token", "Reports with a wrong token"},
 	{"malformed", "Reports cut short, so they don't parse"},
@@ -67,6 +75,7 @@ func main() {
 	for {
 		for _, s := range steps {
 			log.Printf("%s for %d s", s.kind, s.seconds)
+			f.begin(s.kind)
 			for range s.seconds {
 				f.send(s.kind)
 				time.Sleep(time.Second)
@@ -117,6 +126,52 @@ type fakeReporter struct {
 	runID  string
 	second int // of the run, which the Stats follow
 	seq    int // of the last Report sent that a Kiosk would accept
+	alerts []map[string]any
+	raised int // how many alerts have been
+}
+
+// begin starts a step, with its change to the alerts.
+func (f *fakeReporter) begin(kind string) {
+	switch kind {
+	case "raise":
+		f.alerts = append(f.alerts, newAlert(f.raised, time.Now()))
+		f.raised++
+	case "dismiss":
+		for _, a := range f.alerts {
+			if a["dismissed"] == false {
+				a["dismissed"] = true
+				break
+			}
+		}
+	case "clear":
+		if len(f.alerts) > 0 {
+			f.alerts = f.alerts[1:]
+		}
+	}
+}
+
+// alertTexts are what the alerts raised say, in turn.
+var alertTexts = []struct{ key, title, detail string }{
+	{"test", "Test alert", ""},
+	{"whea", "Hardware error logged by Windows", "WHEA-Logger event 18: fatal machine check on processor core 3 (cache hierarchy)."},
+	{"drive-d-failing", "Drive D: is failing", "SMART media errors went from 121 to 138 in the last 24 hours. Back up D: and plan to replace the Drive."},
+	{"kraken-pump", "Kraken pump stopped", "Pump has read 0 rpm for 30 s while liquid rose to 47 °C. Shut the PC down and check the pump cable."},
+}
+
+// newAlert is the nth alert raised, as a Report carries it.
+func newAlert(n int, at time.Time) map[string]any {
+	text := alertTexts[n%len(alertTexts)]
+	key := text.key
+	if n >= len(alertTexts) {
+		key = fmt.Sprintf("%s-%d", key, n)
+	}
+	return map[string]any{
+		"id":        key + "@" + at.UTC().Format("2006-01-02T15:04:05.0000000Z"),
+		"title":     text.title,
+		"detail":    text.detail,
+		"since":     at.Format("Mon 2 Jan 15:04"),
+		"dismissed": false,
+	}
 }
 
 // send sends what one second of a step sends.
@@ -134,9 +189,10 @@ func (f *fakeReporter) send(kind string) {
 		log.Fatal(err)
 	}
 	switch kind {
-	case "valid", "all-null", "many-drives", "hot", "stopping":
+	case "valid", "all-null", "many-drives", "hot", "stopping", "raise", "dismiss", "clear":
 		f.seq++
 	}
+	r["alerts"] = append([]map[string]any{}, f.alerts...)
 	r["token"] = f.token
 	r["run_id"] = f.runID
 	r["seq"] = f.seq

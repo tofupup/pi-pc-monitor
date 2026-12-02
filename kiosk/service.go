@@ -45,7 +45,7 @@ type Screen interface {
 // Options are the service's outer edges.
 type Options struct {
 	ConfigPath string
-	DataDir    string // for data kept between runs; nothing is yet
+	DataDir    string // for data kept between runs: the alert list
 	HTTPPort   int    // on 127.0.0.1; 0 picks a free one
 	Clock      Clock
 	Screen     Screen
@@ -74,6 +74,10 @@ type Service struct {
 	shown      pageState
 	last       *report   // the last one accepted
 	lastAt     time.Time // when it was, by this machine's clock
+	reporting  bool      // whether Reports are arriving
+	values     *dashboard
+	noReportS  int
+	alerts     savedAlerts
 	ticks      <-chan time.Time
 	stopTicks  func()
 	dropLogged map[dropReason]bool
@@ -116,9 +120,11 @@ func Start(o Options) (*Service, error) {
 		stopTicks:  func() {},
 		dropLogged: map[dropReason]bool{},
 	}
-	s.shown = pageState{Screen: screenBlank}
-	s.power(screenBlank)
+	s.alerts = restoreAlerts(o.DataDir, o.Log)
+	s.shown = s.state()
+	s.power(s.shown.Screen)
 	s.pages.publish(s.shown)
+	s.keepTicking()
 
 	mux := http.NewServeMux()
 	mux.Handle("GET /", http.FileServerFS(web.Files))
@@ -221,36 +227,72 @@ func (s *Service) handle(datagram []byte) {
 		return
 	}
 	s.last = &r
-	if r.Stopping {
-		s.blank()
-		return
-	}
+	s.alerts.set(r.Alerts)
+	s.reporting = !r.Stopping
+	s.values = r.Stats.dashboard(s.look)
+	s.noReportS = 0
 	s.lastAt = s.clock.Now()
+	// The next push is due a second after this one.
 	s.stopTicks()
-	s.ticks, s.stopTicks = s.clock.Ticker(repeatEvery)
-	s.show(pageState{Screen: screenDashboard, Dashboard: r.Stats.dashboard(s.look)})
+	s.ticks = nil
+	s.update()
 }
 
 // tick pushes the state again, now that the last Report is older. It goes by the
 // time the tick was due: after a stall that's usually the past, so Reports that
-// waited out the stall are handled before the Screen goes Blank.
+// waited out the stall are handled before Reports count as stopped.
 func (s *Service) tick(now time.Time) {
-	age := now.Sub(s.lastAt)
-	if age >= blankAfter {
-		s.blank()
-		return
+	if s.reporting {
+		age := now.Sub(s.lastAt)
+		s.reporting = age < blankAfter
+		if age >= badgeAfter {
+			s.noReportS = int(age / time.Second)
+		}
 	}
-	state := s.shown
-	if age >= badgeAfter {
-		state.NoReportS = int(age / time.Second)
-	}
-	s.show(state)
+	s.update()
 }
 
-func (s *Service) blank() {
-	s.stopTicks()
-	s.ticks = nil
-	s.show(pageState{Screen: screenBlank})
+// state is what the Screen shows, by the Screen rule.
+func (s *Service) state() pageState {
+	var shown []shownAlert
+	dismissed := 0
+	for _, a := range oldestFirst(s.alerts.list) {
+		if a.Dismissed {
+			dismissed++
+		} else {
+			shown = append(shown, shownAlert{a.Title, a.Detail, a.Since})
+		}
+	}
+	switch {
+	case len(shown) > 0:
+		state := pageState{Screen: screenTakeover, Alerts: shown, DismissedAlerts: dismissed}
+		if s.reporting {
+			state.Dashboard = s.values
+		} else {
+			state.PCNotReporting = true
+		}
+		return state
+	case s.reporting:
+		return pageState{Screen: screenDashboard, Dashboard: s.values, NoReportS: s.noReportS, DismissedAlerts: dismissed}
+	}
+	return pageState{Screen: screenBlank}
+}
+
+// update shows the state, and pushes it again every second while the Screen is
+// lit.
+func (s *Service) update() {
+	s.show(s.state())
+	s.keepTicking()
+}
+
+func (s *Service) keepTicking() {
+	switch {
+	case !s.shown.Screen.lit():
+		s.stopTicks()
+		s.ticks = nil
+	case s.ticks == nil:
+		s.ticks, s.stopTicks = s.clock.Ticker(repeatEvery)
+	}
 }
 
 // logDrop logs the first drop for each reason, so strays can't fill the log.

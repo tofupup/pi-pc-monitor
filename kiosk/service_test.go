@@ -120,22 +120,18 @@ func TestMissingStatsReachThePageAsNull(t *testing.T) {
 	page.expect(allNullState)
 }
 
-func TestUnknownFieldsAndAlertsDoNotChangeTheDashboard(t *testing.T) {
-	for _, name := range []string{"alerts", "unknown-fields"} {
-		t.Run(name, func(t *testing.T) {
-			h := startKiosk(t)
-			page := h.openPage()
-			page.expect(blankState)
+func TestUnknownFieldsDoNotChangeWhatIsShown(t *testing.T) {
+	h := startKiosk(t)
+	page := h.openPage()
+	page.expect(blankState)
 
-			r := example(t, name)
-			// The unknown-fields example has fewer Drives, so keep those the same.
-			stats := r["stats"].(map[string]any)
-			stats["drives"] = append(stats["drives"].([]any)[:2], map[string]any{"label": "E: TEAM", "temp_c": 36})
-			h.send(r)
+	r := example(t, "unknown-fields")
+	// It has fewer Drives, so keep those the same.
+	stats := r["stats"].(map[string]any)
+	stats["drives"] = append(stats["drives"].([]any)[:2], map[string]any{"label": "E: TEAM", "temp_c": 36})
+	h.send(r)
 
-			page.expect(validState)
-		})
-	}
+	page.expect(takeover(t, shownTestAlert, 0))
 }
 
 func TestEveryDriveReachesThePageInOrderWithItsLabelAsGiven(t *testing.T) {
