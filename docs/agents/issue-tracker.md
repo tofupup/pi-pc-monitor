@@ -22,11 +22,11 @@ List the **frontier** of a spec (open, agent-ready, unclaimed tickets with no op
 gh issue list -R tofupup/pi-pc-monitor --label ready-for-agent --search "-is:blocked no:assignee parent-issue:tofupup/pi-pc-monitor#<spec>"
 ```
 
-The v1 spec is #21. Nothing is assigned automatically, so also check `gh pr list` for a ticket already under way.
+The v1 spec is #21. Search lags a close by some seconds: if a ticket it should have unblocked is missing, run it again. Nothing is assigned automatically, so also check `gh pr list` for a ticket already under way.
 
 ## Review findings left open
 
-Comment each one on the open ticket that will own the fix: what was seen, how to reproduce it, and where the code is. Create a ticket if none fits. Done when every open finding has a link.
+Comment each one on the open ticket that will own the fix: what was seen, how to reproduce it, and where the code is. Create a ticket if none fits. Done when every open defect has a link or the owner has dropped it. Smells need neither.
 
 ## Pull requests as a triage surface
 

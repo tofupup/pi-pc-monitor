@@ -2,7 +2,9 @@
 
 ### Issue tracker
 
-Issues live in GitHub Issues for tofupup/pi-pc-monitor, via the `gh` CLI. See `docs/agents/issue-tracker.md`, also when a review finding is left open.
+Issues live in GitHub Issues for tofupup/pi-pc-monitor, via the `gh` CLI. Read `docs/agents/issue-tracker.md` before any `gh` call, for the frontier (next ticket), and when a review finding is left open.
+
+Commit on the ticket's branch before review: the review diffs commits.
 
 ### Triage labels
 

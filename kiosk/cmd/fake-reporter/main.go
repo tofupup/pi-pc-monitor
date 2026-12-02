@@ -30,6 +30,7 @@ var kinds = []struct{ name, sends string }{
 	{"valid", "valid Reports"},
 	{"all-null", "valid Reports with every Stat unreadable"},
 	{"many-drives", "valid Reports with ten Drives"},
+	{"hot", "valid Reports with every temperature red, by the default levels"},
 	{"stopping", "Reports that say the Reporter is stopping"},
 	{"wrong-token", "Reports with a wrong token"},
 	{"malformed", "Reports cut short, so they don't parse"},
@@ -133,7 +134,7 @@ func (f *fakeReporter) send(kind string) {
 		log.Fatal(err)
 	}
 	switch kind {
-	case "valid", "all-null", "many-drives", "stopping":
+	case "valid", "all-null", "many-drives", "hot", "stopping":
 		f.seq++
 	}
 	r["token"] = f.token
@@ -141,6 +142,8 @@ func (f *fakeReporter) send(kind string) {
 	r["seq"] = f.seq
 	r["sent_at"] = time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
 	switch kind {
+	case "hot":
+		heat(r["stats"].(map[string]any))
 	case "stopping":
 		r["stopping"] = true
 	case "wrong-token":
@@ -185,6 +188,19 @@ func report(example string, second int) (map[string]any, error) {
 		}
 	}
 	return r, nil
+}
+
+// heat puts every temperature past its default hot level.
+func heat(stats map[string]any) {
+	for stat, temp := range map[string]float64{
+		"cpu_temp_c": 94, "gpu_temp_c": 89, "gpu_hotspot_temp_c": 107,
+		"liquid_temp_c": 44, "vrm_temp_c": 103, "ram_temp_c": 68,
+	} {
+		stats[stat] = temp
+	}
+	for _, d := range stats["drives"].([]any) {
+		d.(map[string]any)["temp_c"] = 74
+	}
 }
 
 func tenth(v float64) float64 { return math.Round(v*10) / 10 }
