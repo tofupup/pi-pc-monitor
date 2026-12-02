@@ -164,7 +164,7 @@ func (s *openPage) expectText(want string) {
 }
 
 // textRects is a JS function: each line of each text inside an element, with
-// where it's drawn. Lines an element clips away aren't drawn.
+// where it's drawn. Only what elements don't clip away is drawn.
 const textRects = `root => {
 	const out = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
 	while (walk.nextNode()) {
@@ -176,7 +176,9 @@ const textRects = `root => {
 		const range = document.createRange();
 		range.selectNodeContents(walk.currentNode);
 		for (const r of range.getClientRects()) {
-			if (r.width && clips.every(c => r.top < c.bottom - 1 && r.bottom > c.top + 1 && r.left < c.right - 1 && r.right > c.left + 1)) out.push([walk.currentNode.data, r]);
+			const left = Math.max(r.left, ...clips.map(c => c.left)), right = Math.min(r.right, ...clips.map(c => c.right));
+			const top = Math.max(r.top, ...clips.map(c => c.top)), bottom = Math.min(r.bottom, ...clips.map(c => c.bottom));
+			if (right - left > 1 && bottom - top > 1) out.push([walk.currentNode.data, new DOMRect(left, top, right - left, bottom - top)]);
 		}
 	}
 	return out;

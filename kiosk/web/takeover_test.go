@@ -214,18 +214,75 @@ func TestTitlesThatDontFitEndInHowManyMore(t *testing.T) {
 	}
 }
 
-func TestAlertsDrawnBeforeTheFontLoadsAreFittedAgainOnceItHas(t *testing.T) {
-	for n, fit := range map[int]string{
-		1: "title 3, detail 4, since 1",
-		2: "title 3, detail 1, since 1 | title 3, detail 1, since 1",
-		3: "title 3 | title 3 | title 3",
-		4: "title 3 | title 3 | title 3 | +1 more",
-	} {
-		t.Run(fmt.Sprint(n, " alerts"), func(t *testing.T) {
-			alerts, _ := repeated(n, longest, "")
-			s := openBeforeTheFont(t, takeoverOf(t, alerts, 0, fields{}))
+func TestEachTitleIsClippedToThreeLinesWhenOnlyTitlesFit(t *testing.T) {
+	s := open(t)
+	// Longer than any Trigger should write, so no step fits without the clipping.
+	huge := alert{strings.TrimSpace(strings.Repeat("Wide words ", 60)), "", ""}
 
-			s.expectFit(fit)
+	s.show(takeoverOf(t, []alert{huge, huge, testAlert}, 0, fields{}))
+
+	s.expectText("⚠ CRITICAL ALERT · 3 " + huge.Title + " " + huge.Title + " Test alert " + live)
+	s.expectFit("title 3 | title 3 | title 1")
+	s.expectNothingOverflows()
+}
+
+func TestAlertsThatGrowAfterTheyAreFittedAreCutOffNotDrawnOverTheTakeover(t *testing.T) {
+	s := open(t)
+	alerts, _ := repeated(6, longest, "")
+	s.show(takeoverOf(t, alerts, 2, fields{}))
+	s.expectFit("title 3 | title 3 | +4 more")
+
+	// As if text took more room than when it was fitted.
+	got := s.eval(`(() => {
+		document.head.insertAdjacentHTML("beforeend", "<style>#alerts h3 { font-size: 60px; line-height: 70px; }</style>");
+		const list = document.getElementById("alerts");
+		if (list.scrollHeight <= list.clientHeight) return "the alerts didn't grow";
+		const box = list.getBoundingClientRect();
+		return (` + textRects + `)(list).filter(([, r]) => r.bottom > box.bottom + 1).map(([text]) => "drawn below the alerts: " + text).join("\n");
+	})()`)
+	if got != "" {
+		t.Fatal(got)
+	}
+}
+
+func TestOnlyLinesBetweenAlertsDivideThem(t *testing.T) {
+	s := open(t)
+	const dividers = `[...document.querySelectorAll("#alerts > li")].filter(li => li.getBoundingClientRect().height)
+		.map(li => getComputedStyle(li).borderBottomWidth).join(" ")`
+
+	s.show(takeoverOf(t, []alert{wheaAlert, testAlert}, 0, fields{}))
+	s.expectFit("title 1, detail 2, since 1 | title 1, since 1")
+	if got := s.eval(dividers); got != "1px 0px" {
+		t.Errorf("under the full rows: %s; want 1px 0px", got)
+	}
+
+	alerts, _ := repeated(6, longest, "")
+	s.show(takeoverOf(t, alerts, 2, fields{}))
+	s.expectFit("title 3 | title 3 | +4 more")
+	if got := s.eval(dividers); got != "1px 1px 0px" {
+		t.Errorf(`under the titles and "+N more": %s; want 1px 1px 0px`, got)
+	}
+}
+
+func TestAlertsDrawnBeforeTheFontLoadsAreFittedAgainOnceItHas(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		alerts    []alert
+		dismissed int
+		fit       string
+	}{
+		{"1 longest", []alert{longest}, 0, "title 3, detail 4, since 1"},
+		{"2 longest", []alert{longest, longest}, 0, "title 3, detail 1, since 1 | title 3, detail 1, since 1"},
+		{"3 longest", []alert{longest, longest, longest}, 0, "title 3 | title 3 | title 3"},
+		{"4 longest", []alert{longest, longest, longest, longest}, 0, "title 3 | title 3 | title 3 | +1 more"},
+		// Fits in full only once the font has loaded: before, the longest title
+		// takes a line more.
+		{"just fitting", []alert{longest, wheaAlert}, 1, "title 3, detail 4, since 1 | title 1, detail 2, since 1"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := openBeforeTheFont(t, takeoverOf(t, c.alerts, c.dismissed, fields{}))
+
+			s.expectFit(c.fit)
 			s.expectNothingOverflows()
 		})
 	}

@@ -133,8 +133,10 @@ footer #drives { flex: 1; }
 
 h1 { color: #b5121a; font-size: 30px; font-weight: 800; letter-spacing: .06em; line-height: 38px; }
 
-/* Alerts that don't fit are shortened in steps: see fitAlerts in page.js. */
-#alerts { flex: 1; min-height: 0; padding: 0; margin-top: 8px; list-style: none; }
+/* Alerts that don't fit are shortened in steps: see fitAlerts in page.js. If
+   text ever takes more room than when they were fitted, it's cut off here
+   rather than drawn over the rest of the takeover. */
+#alerts { flex: 1; min-height: 0; overflow: hidden; padding: 0; margin-top: 8px; list-style: none; }
 
 #alerts li { padding: 12px 0; border-bottom: 1px solid #d8d4cb; }
 
@@ -156,6 +158,14 @@ h1 { color: #b5121a; font-size: 30px; font-weight: 800; letter-spacing: .06em; l
 }
 
 #alerts[data-fit="titles"] p { display: none; }
+
+/* Three lines hold the longest title a Trigger should write, 60 characters. */
+#alerts[data-fit="titles"] h3 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
 
 #alerts .more { color: #6b6b6b; font-size: 22px; line-height: 29px; }
 

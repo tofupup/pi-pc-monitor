@@ -7,9 +7,9 @@
 ---
   for (const step of ["clipped", "titles"]) {
 === kiosk/web/page.js: "+N more" left showing under full rows [TestAlertsThatFitInFullAreShownInFull]
-  more.hidden = true;
+  list.replaceChildren(...rows);
 ---
-  more.hidden = false;
+  list.replaceChildren(...rows, Object.assign(document.createElement("li"), {className: "more"}));
 === kiosk/web/page.js: Never clipped [TestDetailsAreClippedToOneLineWhenFullRowsDontFit]
   for (const step of ["full", "clipped", "titles"]) {
 ---
@@ -35,23 +35,23 @@
 ---
 #alerts[data-fit="titles"] .detail { display: none; }
 === kiosk/web/page.js: One less in "+N more" [TestTitlesThatDontFitEndInHowManyMore]
-    more.textContent = `+${rows.length - shown} more`;
+    more.textContent = `+${rows.length - i} more`;
 ---
-    more.textContent = `+${rows.length - shown - 1} more`;
+    more.textContent = `+${rows.length - i - 1} more`;
 === kiosk/web/page.js: One title fewer than fits [TestTitlesThatDontFitEndInHowManyMore]
-    more.textContent = `+${rows.length - shown} more`;
+    more.textContent = `+${rows.length - i} more`;
     if (fits()) return;
 ---
-    more.textContent = `+${rows.length - shown} more`;
-    if (fits() && shown < rows.length - 1) return;
+    more.textContent = `+${rows.length - i} more`;
+    if (fits() && i < rows.length - 1) return;
 === kiosk/web/page.js: The first alerts hidden, not the last [TestTitlesThatDontFitEndInHowManyMore]
-    rows[shown].hidden = true;
+    rows[i].hidden = true;
 ---
-    rows[rows.length - 1 - shown].hidden = true;
+    rows[rows.length - 1 - i].hidden = true;
 === kiosk/web/page.js: "+N more" before the titles [TestTitlesThatDontFitEndInHowManyMore]
-  list.replaceChildren(...rows, more);
+  list.append(more);
 ---
-  list.replaceChildren(more, ...rows);
+  list.prepend(more);
 === kiosk/web/page.js: Fitted before the dismissed alerts' line is drawn [TestTitlesThatDontFitEndInHowManyMore]
   const dismissed = state.dismissed_alerts ?? 0;
   document.getElementById("not-shown").textContent = dismissed ? `+ ${plural(dismissed, "dismissed alert")} not shown` : "";
@@ -59,9 +59,9 @@
   const dismissed = state.dismissed_alerts ?? 0;
   queueMicrotask(() => document.getElementById("not-shown").textContent = dismissed ? `+ ${plural(dismissed, "dismissed alert")} not shown` : "");
 === kiosk/web/page.js: Alerts added to the last ones [TestTheTakeoverFollowsEveryState]
-  list.replaceChildren(...rows, more);
+  list.replaceChildren(...rows);
 ---
-  list.append(...rows, more);
+  list.append(...rows);
 === kiosk/web/page.js: Titles only kept from the last takeover [TestTheTakeoverFollowsEveryState]
   for (const step of ["full", "clipped", "titles"]) {
 ---
@@ -87,13 +87,35 @@ document.fonts.onloadingdone = () => {};
 ---
 #alerts[data-fit="clipped"] li:first-child .detail {
 === kiosk/web/page.js: "+N more" room not counted [TestTitlesThatDontFitEndInHowManyMore]
-  more.hidden = false;
-  for (let shown = rows.length - 1; shown >= 0; shown--) {
-    rows[shown].hidden = true;
-    more.textContent = `+${rows.length - shown} more`;
+    more.textContent = `+${rows.length - i} more`;
     if (fits()) return;
 ---
-  for (let shown = rows.length - 1; shown >= 0; shown--) {
-    rows[shown].hidden = true;
-    more.textContent = `+${rows.length - shown} more`;
-    if (fits()) return void (more.hidden = false);
+    more.textContent = `+${rows.length - i} more`;
+    more.hidden = true;
+    const fitted = fits();
+    more.hidden = false;
+    if (fitted) return;
+=== kiosk/web/page.css: Titles never clipped [TestEachTitleIsClippedToThreeLinesWhenOnlyTitlesFit]
+#alerts[data-fit="titles"] h3 {
+---
+#alerts[data-fit="none"] h3 {
+=== kiosk/web/page.css: Titles clipped to four lines [TestEachTitleIsClippedToThreeLinesWhenOnlyTitlesFit]
+  -webkit-line-clamp: 3;
+---
+  -webkit-line-clamp: 4;
+=== kiosk/web/page.css: Only the first title clipped [TestEachTitleIsClippedToThreeLinesWhenOnlyTitlesFit]
+#alerts[data-fit="titles"] h3 {
+---
+#alerts[data-fit="titles"] li:first-child h3 {
+=== kiosk/web/page.css: Alerts that grow drawn over the takeover [TestAlertsThatGrowAfterTheyAreFittedAreCutOffNotDrawnOverTheTakeover]
+#alerts { flex: 1; min-height: 0; overflow: hidden; padding: 0; margin-top: 8px; list-style: none; }
+---
+#alerts { flex: 1; min-height: 0; padding: 0; margin-top: 8px; list-style: none; }
+=== kiosk/web/page.css: A line under the last alert [TestOnlyLinesBetweenAlertsDivideThem]
+#alerts li:last-child { border-bottom: 0; }
+---
+#alerts li:last-child { }
+=== kiosk/web/page.js: A hidden row last under full rows [TestOnlyLinesBetweenAlertsDivideThem]
+  list.replaceChildren(...rows);
+---
+  list.replaceChildren(...rows, Object.assign(document.createElement("li"), {hidden: true}));

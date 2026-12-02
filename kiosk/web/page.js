@@ -82,22 +82,22 @@ function drawTakeover(state) {
 
 // fitAlerts shows the alerts' rows in the first of these steps that fits: full
 // rows, each detail clipped to one line, titles only, then as many titles as fit
-// followed by "+N more". Nothing pages or moves.
+// followed by "+N more". Titles only are clipped to three lines each, so the
+// first always fits with "+N more". Nothing pages or moves.
 function fitAlerts(rows) {
   const list = document.getElementById("alerts");
-  const more = document.createElement("li");
-  more.className = "more";
-  list.replaceChildren(...rows, more);
+  list.replaceChildren(...rows);
   const fits = () => list.scrollHeight <= list.clientHeight;
-  more.hidden = true;
   for (const step of ["full", "clipped", "titles"]) {
     list.dataset.fit = step;
     if (fits()) return;
   }
-  more.hidden = false;
-  for (let shown = rows.length - 1; shown >= 0; shown--) {
-    rows[shown].hidden = true;
-    more.textContent = `+${rows.length - shown} more`;
+  const more = document.createElement("li");
+  more.className = "more";
+  list.append(more);
+  for (let i = rows.length - 1; i >= 0; i--) {
+    rows[i].hidden = true;
+    more.textContent = `+${rows.length - i} more`;
     if (fits()) return;
   }
 }
