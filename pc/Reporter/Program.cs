@@ -24,6 +24,7 @@ try
         ConfigPath = configPath,
         Version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion,
         OpenSensors = () => new LibreHardwareMonitorSensors(log),
+        OpenKraken = HidSharpDevice.OpenKraken,
         Clock = TimeProvider.System,
         Log = log,
     });

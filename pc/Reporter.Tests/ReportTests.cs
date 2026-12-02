@@ -11,6 +11,8 @@ public sealed class ReportTests : IDisposable
     static readonly string[] MustHaves =
         ["cpu_temp_c", "cpu_load_pct", "gpu_temp_c", "gpu_load_pct", "ram_used_gb"];
 
+    static readonly string[] Kraken = ["liquid_temp_c", "pump_rpm", "radiator_fan_rpm"];
+
     static JsonObject Example(string name) =>
         JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "examples", name + ".json")))!.AsObject();
 
@@ -24,7 +26,7 @@ public sealed class ReportTests : IDisposable
         example["run_id"] = received["run_id"]!.DeepClone();
         example["seq"] = 1;
         var stats = example["stats"]!.AsObject();
-        foreach (var stat in stats.Select(s => s.Key).Except(MustHaves).ToList())
+        foreach (var stat in stats.Select(s => s.Key).Except([.. MustHaves, .. Kraken]).ToList())
             stats[stat] = stat == "drives" ? new JsonArray() : null;
         return example;
     }
@@ -44,6 +46,7 @@ public sealed class ReportTests : IDisposable
     public void UnreadableStatsMatchTheAllNullExample()
     {
         _h.Sensors.Readings = [];
+        _h.Kraken.Connected = false;
 
         var got = _h.Start().Receive();
 
@@ -153,9 +156,27 @@ public sealed class ReportTests : IDisposable
         _h.Start().Receive();
 
         _h.Stop();
-        _h.Clock.Advance(TimeSpan.FromSeconds(5));
+        var reads = _h.Kraken.Reads;
+        // Long enough for a closed Kraken to be opened again.
+        for (var i = 0; i < 6; i++)
+            _h.Clock.Advance(TimeSpan.FromSeconds(1));
 
         Assert.False(_h.ReportWaiting);
         Assert.Equal(1, _h.Sensors.Closes);
+        Assert.Equal(1, _h.Kraken.Closes);
+        Assert.Equal(1, _h.Kraken.OpenAttempts);
+        Assert.Equal(reads, _h.Kraken.Reads);
+    }
+
+    [Fact]
+    public void TheKrakenIsClosedEvenWhenTheSensorsCannotBe()
+    {
+        _h.Start().Receive();
+        _h.Sensors.CloseFailure = new IOException("stuck");
+
+        Assert.Throws<IOException>(_h.Stop);
+        _h.Sensors.CloseFailure = null;
+
+        Assert.Equal(1, _h.Kraken.Closes);
     }
 }
