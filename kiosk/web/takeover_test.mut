@@ -1,0 +1,99 @@
+=== kiosk/web/page.js: No full rows [TestTheLongestAlertFitsInFull]
+  for (const step of ["full", "clipped", "titles"]) {
+---
+  for (const step of ["clipped", "titles"]) {
+=== kiosk/web/page.js: No full rows for several alerts [TestAlertsThatFitInFullAreShownInFull]
+  for (const step of ["full", "clipped", "titles"]) {
+---
+  for (const step of ["clipped", "titles"]) {
+=== kiosk/web/page.js: "+N more" left showing under full rows [TestAlertsThatFitInFullAreShownInFull]
+  more.hidden = true;
+---
+  more.hidden = false;
+=== kiosk/web/page.js: Never clipped [TestDetailsAreClippedToOneLineWhenFullRowsDontFit]
+  for (const step of ["full", "clipped", "titles"]) {
+---
+  for (const step of ["full", "titles"]) {
+=== kiosk/web/page.css: Clipped to two lines [TestDetailsAreClippedToOneLineWhenFullRowsDontFit]
+  -webkit-line-clamp: 1;
+---
+  -webkit-line-clamp: 2;
+=== kiosk/web/page.css: Since dropped with the clipping [TestDetailsAreClippedToOneLineWhenFullRowsDontFit]
+#alerts[data-fit="titles"] p { display: none; }
+---
+#alerts[data-fit="clipped"] .since, #alerts[data-fit="titles"] p { display: none; }
+=== kiosk/web/page.js: Everything fits [TestDetailsAreClippedToOneLineWhenFullRowsDontFit]
+  const fits = () => list.scrollHeight <= list.clientHeight;
+---
+  const fits = () => true;
+=== kiosk/web/page.js: Never titles only [TestOnlyTitlesAreShownWhenClippedRowsDontFit]
+  for (const step of ["full", "clipped", "titles"]) {
+---
+  for (const step of ["full", "clipped"]) {
+=== kiosk/web/page.css: Since kept with titles only [TestOnlyTitlesAreShownWhenClippedRowsDontFit]
+#alerts[data-fit="titles"] p { display: none; }
+---
+#alerts[data-fit="titles"] .detail { display: none; }
+=== kiosk/web/page.js: One less in "+N more" [TestTitlesThatDontFitEndInHowManyMore]
+    more.textContent = `+${rows.length - shown} more`;
+---
+    more.textContent = `+${rows.length - shown - 1} more`;
+=== kiosk/web/page.js: One title fewer than fits [TestTitlesThatDontFitEndInHowManyMore]
+    more.textContent = `+${rows.length - shown} more`;
+    if (fits()) return;
+---
+    more.textContent = `+${rows.length - shown} more`;
+    if (fits() && shown < rows.length - 1) return;
+=== kiosk/web/page.js: The first alerts hidden, not the last [TestTitlesThatDontFitEndInHowManyMore]
+    rows[shown].hidden = true;
+---
+    rows[rows.length - 1 - shown].hidden = true;
+=== kiosk/web/page.js: "+N more" before the titles [TestTitlesThatDontFitEndInHowManyMore]
+  list.replaceChildren(...rows, more);
+---
+  list.replaceChildren(more, ...rows);
+=== kiosk/web/page.js: Fitted before the dismissed alerts' line is drawn [TestTitlesThatDontFitEndInHowManyMore]
+  const dismissed = state.dismissed_alerts ?? 0;
+  document.getElementById("not-shown").textContent = dismissed ? `+ ${plural(dismissed, "dismissed alert")} not shown` : "";
+---
+  const dismissed = state.dismissed_alerts ?? 0;
+  queueMicrotask(() => document.getElementById("not-shown").textContent = dismissed ? `+ ${plural(dismissed, "dismissed alert")} not shown` : "");
+=== kiosk/web/page.js: Alerts added to the last ones [TestTheTakeoverFollowsEveryState]
+  list.replaceChildren(...rows, more);
+---
+  list.append(...rows, more);
+=== kiosk/web/page.js: Titles only kept from the last takeover [TestTheTakeoverFollowsEveryState]
+  for (const step of ["full", "clipped", "titles"]) {
+---
+  for (const step of list.dataset.fit === "titles" ? ["titles"] : ["full", "clipped", "titles"]) {
+=== kiosk/web/page_test.go: Lines clipped away counted as drawn [TestDetailsAreClippedToOneLineWhenFullRowsDontFit]
+			if (getComputedStyle(e).overflow !== "visible") clips.push(e.getBoundingClientRect());
+---
+			if (false) clips.push(e.getBoundingClientRect());
+=== kiosk/web/page.css: "+N more" fades in [TestNothingOnTheTakeoverMoves]
+#alerts .more { color: #6b6b6b; font-size: 22px; line-height: 29px; }
+---
+#alerts .more { color: #6b6b6b; font-size: 22px; line-height: 29px; transition: color 1s; }
+=== kiosk/web/page.js: Not fitted again once the font has loaded [TestAlertsDrawnBeforeTheFontLoadsAreFittedAgainOnceItHas]
+document.fonts.onloadingdone = () => drawn && draw(drawn);
+---
+document.fonts.onloadingdone = () => {};
+=== kiosk/web/page.css: Detail kept with titles only [TestOnlyTitlesAreShownWhenClippedRowsDontFit]
+#alerts[data-fit="titles"] p { display: none; }
+---
+#alerts[data-fit="titles"] .since { display: none; }
+=== kiosk/web/page.css: Only the first detail clipped [TestDetailsAreClippedToOneLineWhenFullRowsDontFit]
+#alerts[data-fit="clipped"] .detail {
+---
+#alerts[data-fit="clipped"] li:first-child .detail {
+=== kiosk/web/page.js: "+N more" room not counted [TestTitlesThatDontFitEndInHowManyMore]
+  more.hidden = false;
+  for (let shown = rows.length - 1; shown >= 0; shown--) {
+    rows[shown].hidden = true;
+    more.textContent = `+${rows.length - shown} more`;
+    if (fits()) return;
+---
+  for (let shown = rows.length - 1; shown >= 0; shown--) {
+    rows[shown].hidden = true;
+    more.textContent = `+${rows.length - shown} more`;
+    if (fits()) return void (more.hidden = false);
