@@ -102,11 +102,11 @@ func TestAnUnreadableTemperatureBesideTheAlertsIsADash(t *testing.T) {
 func TestAlertsAreShownExactlyAsGiven(t *testing.T) {
 	s := open(t)
 
-	s.show(takeoverOf(t, []alert{{"<b>Größe</b> &amp;  two", "Line one\nline two", "Today 03:10"}}, 0, fields{}))
+	s.show(takeoverOf(t, []alert{{"<b>Größe</b> &amp;  two", "<i>Line</i> one\nline two", "<i>Today</i> 03:10"}}, 0, fields{}))
 
-	s.expectText("⚠ CRITICAL ALERT <b>Größe</b> &amp; two Line one line two since Today 03:10 " + live)
+	s.expectText("⚠ CRITICAL ALERT <b>Größe</b> &amp; two <i>Line</i> one line two since <i>Today</i> 03:10 " + live)
 	got := s.eval(`document.body.innerText`)
-	for _, kept := range []string{"&amp;  two", "Line one\nline two"} {
+	for _, kept := range []string{"&amp;  two", "<i>Line</i> one\nline two"} {
 		if !strings.Contains(got, kept) {
 			t.Errorf("visible text: %q; want %q kept", got, kept)
 		}

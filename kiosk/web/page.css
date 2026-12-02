@@ -164,7 +164,7 @@ aside p { margin-bottom: 4px; font-size: 64px; font-weight: 700; line-height: 78
 
 aside b { font-weight: 700; }
 
-aside small { color: #8a8f98; font-size: 26px; font-weight: 400; line-height: 40px; vertical-align: top; }
+aside small { color: #8a8f98; font-size: 26px; font-weight: 400; vertical-align: super; }
 
 #live, #not-reporting { margin-top: auto; font-size: 20px; line-height: 26px; }
 
