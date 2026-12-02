@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const source = "package a\n\nfunc Add(a, b int) int { return a + b }\n\nfunc Sub(a, b int) int { return a - b }\n"
@@ -84,6 +85,23 @@ func TestEachMutationGetsItsOwnResult(t *testing.T) {
 				t.Errorf("the working tree was changed: %s", b)
 			}
 		})
+	}
+}
+
+func TestAMutationThatHangsTheTestsIsHung(t *testing.T) {
+	defer func(was time.Duration) { hangAfter = was }(hangAfter)
+	hangAfter = 2 * time.Second
+
+	start := time.Now()
+	ok, out, err := run(t, repo(t), "=== a/a.go: m [TestAdd]\na + b\n---\nfunc() int { for {} }()\n")
+
+	// Stopped by Go's own limit, not left spinning until it's killed.
+	if took := time.Since(start); took > 20*time.Second {
+		t.Errorf("took %v", took)
+	}
+	want := "a/a.go: m: HUNG: no test failed within 2s\n0 of 1 killed, 1 hung\n"
+	if ok || err != nil || out != want {
+		t.Errorf("got %v, %q, %v; want false, %q", ok, out, err, want)
 	}
 }
 

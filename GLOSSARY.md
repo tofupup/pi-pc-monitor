@@ -63,3 +63,11 @@ _Avoid_: Off, asleep, standby
 **Drive**:
 Any storage device in or attached to the PC, internal or external (e.g. NVMe, SATA SSD, HDD, USB drive).
 _Avoid_: Disk, hard drive, storage
+
+**Kraken**:
+The PC's liquid cooler, whose pump and radiator fans FanControl controls and the Reporter only listens to.
+_Avoid_: AIO, cooler, pump
+
+**Status Report**:
+A message the Kraken sends with its liquid temperature, pump speed and radiator fan speed, whether asked for or not. Never just "report", which would be confused with a Report.
+_Avoid_: Report, reply, reading, packet
