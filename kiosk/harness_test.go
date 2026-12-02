@@ -35,7 +35,11 @@ type harness struct {
 	udp        net.Conn
 	drops      dropLog
 	log        *configLog
+	logged     *logLines
 	configPath string
+	dataDir    string
+	port       int
+	svc        *kiosk.Service
 	seq        int
 }
 
@@ -51,26 +55,90 @@ func startKioskWithConfig(t *testing.T, config string, port int) *harness {
 	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	h := &harness{t: t, configPath: path, clock: newFakeClock(), screen: &fakeScreen{}, drops: make(dropLog, 100), log: &configLog{}}
-	svc, err := kiosk.Start(kiosk.Options{
-		ConfigPath: path,
-		DataDir:    t.TempDir(),
-		Clock:      h.clock,
-		Screen:     h.screen,
-		Log:        slog.New(slog.NewJSONHandler(io.MultiWriter(h.drops, h.log), nil)),
-	})
-	if err != nil {
-		t.Fatalf("starting the Kiosk: %v", err)
-	}
-	t.Cleanup(svc.Close)
-	h.url = svc.URL()
-
-	h.udp, err = net.Dial("udp4", fmt.Sprintf("127.0.0.1:%d", port))
+	h := &harness{t: t, configPath: path, dataDir: t.TempDir(), port: port, clock: newFakeClock()}
+	h.start()
+	udp, err := net.Dial("udp4", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
 		t.Fatal(err)
 	}
+	h.udp = udp
 	t.Cleanup(func() { h.udp.Close() })
 	return h
+}
+
+// start starts the Kiosk with the harness's config and data folder, and a Screen
+// that has been asked nothing yet.
+func (h *harness) start() {
+	h.t.Helper()
+	h.screen, h.drops, h.log, h.logged = &fakeScreen{}, make(dropLog, 100), &configLog{}, &logLines{}
+	svc, err := kiosk.Start(kiosk.Options{
+		ConfigPath: h.configPath,
+		DataDir:    h.dataDir,
+		Clock:      h.clock,
+		Screen:     h.screen,
+		Log:        slog.New(slog.NewJSONHandler(io.MultiWriter(h.drops, h.log, h.logged), nil)),
+	})
+	if err != nil {
+		h.t.Fatalf("starting the Kiosk: %v", err)
+	}
+	h.t.Cleanup(svc.Close)
+	h.svc = svc
+	h.url = svc.URL()
+}
+
+// restart stops the Kiosk and starts it again, as when the Pi reboots. Its open
+// pages are lost.
+func (h *harness) restart() {
+	h.t.Helper()
+	h.svc.Close()
+	h.start()
+}
+
+// logLines keeps every line the Kiosk logs.
+type logLines struct {
+	mu    sync.Mutex
+	lines []map[string]any
+}
+
+func (l *logLines) Write(line []byte) (int, error) {
+	var r map[string]any
+	if err := json.Unmarshal(line, &r); err != nil {
+		return 0, err
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.lines = append(l.lines, r)
+	return len(line), nil
+}
+
+// expectNotLogged checks that no line with msg has been logged.
+func (h *harness) expectNotLogged(msg string) {
+	h.t.Helper()
+	h.logged.mu.Lock()
+	defer h.logged.mu.Unlock()
+	for _, l := range h.logged.lines {
+		if l["msg"] == msg {
+			h.t.Fatalf("logged: %v", l)
+		}
+	}
+}
+
+// expectLogged checks that a line with msg was logged at level, with at least
+// the attributes given.
+func (h *harness) expectLogged(level, msg string, attrs map[string]any) {
+	h.t.Helper()
+	h.logged.mu.Lock()
+	defer h.logged.mu.Unlock()
+	for _, l := range h.logged.lines {
+		match := l["level"] == level && l["msg"] == msg
+		for k, v := range attrs {
+			match = match && fmt.Sprint(l[k]) == fmt.Sprint(v)
+		}
+		if match {
+			return
+		}
+	}
+	h.t.Fatalf("no %s %q with %v was logged; got %v", level, msg, attrs, h.logged.lines)
 }
 
 func freeUDPPort(t *testing.T) int {

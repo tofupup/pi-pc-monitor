@@ -42,6 +42,7 @@
   </div>
   <footer>
     <div>
+      <span id="dismissed" hidden></span>
       <span>RAM <b data-stat="ram_used_gb"></b> GB · <b data-stat="ram_temp_c"></b> °C</span>
       <span>VRM <b data-stat="vrm_temp_c"></b> °C</span>
       <span>GPU hot spot <b data-stat="gpu_hotspot_temp_c"></b> °C</span>
@@ -56,6 +57,23 @@
     </div>
   </footer>
   <div id="badge" hidden></div>
+</main>
+<main id="takeover" hidden>
+  <div class="alerts">
+    <h1>⚠ CRITICAL ALERT<span id="alert-count"></span></h1>
+    <ol id="alerts"></ol>
+    <p id="not-shown"></p>
+  </div>
+  <aside>
+    <h2>CPU</h2>
+    <p><b data-stat="cpu_temp_c"></b><small>°</small></p>
+    <h2>GPU</h2>
+    <p><b data-stat="gpu_temp_c"></b><small>°</small></p>
+    <h2>Liquid</h2>
+    <p><b data-stat="liquid_temp_c"></b><small>°</small></p>
+    <div id="live">live from the PC</div>
+    <div id="not-reporting">PC not reporting</div>
+  </aside>
 </main>
 <script src="page.js"></script>
 </body>
