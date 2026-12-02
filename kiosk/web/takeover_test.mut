@@ -78,3 +78,22 @@
 document.fonts.onloadingdone = () => drawn && draw(drawn);
 ---
 document.fonts.onloadingdone = () => {};
+=== kiosk/web/page.css: Detail kept with titles only [TestOnlyTitlesAreShownWhenClippedRowsDontFit]
+#alerts[data-fit="titles"] p { display: none; }
+---
+#alerts[data-fit="titles"] .since { display: none; }
+=== kiosk/web/page.css: Only the first detail clipped [TestDetailsAreClippedToOneLineWhenFullRowsDontFit]
+#alerts[data-fit="clipped"] .detail {
+---
+#alerts[data-fit="clipped"] li:first-child .detail {
+=== kiosk/web/page.js: "+N more" room not counted [TestTitlesThatDontFitEndInHowManyMore]
+  more.hidden = false;
+  for (let shown = rows.length - 1; shown >= 0; shown--) {
+    rows[shown].hidden = true;
+    more.textContent = `+${rows.length - shown} more`;
+    if (fits()) return;
+---
+  for (let shown = rows.length - 1; shown >= 0; shown--) {
+    rows[shown].hidden = true;
+    more.textContent = `+${rows.length - shown} more`;
+    if (fits()) return void (more.hidden = false);
