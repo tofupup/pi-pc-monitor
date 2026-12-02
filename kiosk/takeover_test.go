@@ -497,6 +497,21 @@ func TestAFirstStartHasNoSavedAlertsAndSaysNothingOfIt(t *testing.T) {
 	h.expectNotLogged("Alerts restored")
 }
 
+func TestARestoredEmptyListSaysNothingOfIt(t *testing.T) {
+	h := startKiosk(t)
+	page := h.openPage()
+	page.expect(blankState)
+	h.send(example(t, "alerts"))
+	page.expect(takeover(t, exampleAlerts, 1))
+	h.send(example(t, "valid"))
+	page.expect(validState)
+
+	h.restart()
+
+	h.openPage().expect(blankState)
+	h.expectNotLogged("Alerts restored")
+}
+
 func TestTheDataFolderIsMadeIfItIsMissing(t *testing.T) {
 	h := startKiosk(t)
 	h.dataDir = filepath.Join(t.TempDir(), "new", "folder")

@@ -39,7 +39,9 @@ func restoreAlerts(dataDir string, log *slog.Logger) savedAlerts {
 		log.Warn("Saved alerts could not be read", "file", a.path, "error", err)
 		return a
 	}
-	a.logList("Alerts restored")
+	if len(a.list) > 0 {
+		a.logList("Alerts restored")
+	}
 	return a
 }
 
@@ -63,7 +65,8 @@ func (a *savedAlerts) set(list []alert) {
 	a.unsaved = err != nil
 }
 
-// save replaces the file whole, so a crash leaves the old list or the new one.
+// save replaces the file whole, so a crash or a power cut leaves the old list or
+// the new one, and the new one once it returns.
 func (a *savedAlerts) save() error {
 	b, err := json.Marshal(a.list)
 	if err != nil {
@@ -85,7 +88,15 @@ func (a *savedAlerts) save() error {
 	if err := errors.Join(err, f.Close()); err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), a.path)
+	if err := os.Rename(f.Name(), a.path); err != nil {
+		return err
+	}
+	// The rename is on disk only once the folder is.
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	return errors.Join(d.Sync(), d.Close())
 }
 
 func (a *savedAlerts) logList(msg string) {

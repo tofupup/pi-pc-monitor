@@ -48,7 +48,7 @@ To see Critical Alerts take over the Screen, stay up when the PC stops
 reporting, and leave the Dismissed sign on the Dashboard:
 
 ```sh
-go run ./kiosk/cmd/fake-reporter valid:3 raise:3 raise:5 silent:15 dismiss:5 clear:5 clear:5
+go run ./kiosk/cmd/fake-reporter valid:3 raise:3 raise:5 silent:15 dismiss:5 dismiss:5 clear:5 clear:5
 ```
 
 Save what the Screen shows as a PNG, here with every temperature red:
