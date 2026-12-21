@@ -15,7 +15,7 @@
     <PackageReference Include="HidSharp" Version="2.6.4" />
     <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
     <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.15" />
-    <PackageReference Include="Tomlyn" Version="2.11.1" />
+    <PackageReference Include="Tomlyn" Version="2.11.6" />
   </ItemGroup>
 
 </Project>
